@@ -16,6 +16,7 @@ import {
 import { Container } from "@/components/layout/container";
 import { StatusNotice } from "@/components/ui/status-notice";
 import { CreateQuestionForm } from "@/components/admin/question-form";
+import { BulkImportQuestionsForm } from "@/components/admin/bulk-import-form";
 
 export const metadata: Metadata = {
   title: "Manage Question Bank",
@@ -83,6 +84,20 @@ async function AdminQuestionsContent({
         </CardHeader>
         <CardContent>
           <CreateQuestionForm subjects={data.subjects} topics={data.topics} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Bulk Import PYQs / Questions (JSON)</CardTitle>
+          <CardDescription>
+            Import official NTA NCET response-sheet questions or verified question sets in JSON
+            format. All imported items enter as Draft and Unpublished with required source
+            citations.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <BulkImportQuestionsForm subjects={data.subjects} topics={data.topics} />
         </CardContent>
       </Card>
 

@@ -168,12 +168,12 @@ export async function loadAdminQuestionsData(filters?: {
     query,
     admin
       .from("subjects")
-      .select("id, program_id, name, section_category")
+      .select("id, program_id, name, slug, section_category")
       .eq("is_active", true)
       .order("name", { ascending: true }),
     admin
       .from("topics")
-      .select("id, subject_id, name")
+      .select("id, subject_id, name, slug")
       .eq("is_active", true)
       .order("name", { ascending: true }),
   ]);

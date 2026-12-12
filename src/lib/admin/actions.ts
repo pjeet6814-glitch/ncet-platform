@@ -7,6 +7,7 @@ import {
   assignExamQuestionSchema,
   examCreateSchema,
   examProgramSchema,
+  parseBulkQuestionJson,
   questionSchema,
   resolveQuestionWorkflowTransition,
   slugifyText,
@@ -291,6 +292,124 @@ export async function transitionQuestionWorkflowAction(formData: FormData) {
   revalidatePath("/admin/questions");
   revalidatePath("/admin/exams");
   revalidatePath("/admin");
+}
+
+export async function bulkImportQuestionsAction(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const actor = await verifyAdminActor();
+  if (!actor.ok) {
+    return { status: "error", message: actor.message };
+  }
+
+  const parsed = parseBulkQuestionJson(String(formData.get("bulkJson") ?? ""));
+  if (!parsed.ok) {
+    return { status: "error", message: parsed.message };
+  }
+
+  const admin = getClientOrError();
+  if (!admin) {
+    return { status: "error", message: "Supabase service client is not configured." };
+  }
+
+  const [subjectsRes, topicsRes] = await Promise.all([
+    admin.from("subjects").select("id, slug").eq("is_active", true),
+    admin.from("topics").select("id, subject_id, slug").eq("is_active", true),
+  ]);
+
+  if (subjectsRes.error || topicsRes.error) {
+    return {
+      status: "error",
+      message:
+        subjectsRes.error?.message ??
+        topicsRes.error?.message ??
+        "Could not load subjects or topics for import.",
+    };
+  }
+
+  const subjectBySlug = new Map(
+    (subjectsRes.data ?? []).map((subject) => [subject.slug.toLowerCase(), subject.id]),
+  );
+  const topicByKey = new Map(
+    (topicsRes.data ?? []).map((topic) => [
+      `${topic.subject_id}:${topic.slug.toLowerCase()}`,
+      topic.id,
+    ]),
+  );
+
+  const rows: Array<{
+    subject_id: string;
+    topic_id: string | null;
+    question_text: string;
+    question_image_url: string | null;
+    question_type: "mcq_single";
+    option_a: string;
+    option_b: string;
+    option_c: string;
+    option_d: string;
+    correct_option: "A" | "B" | "C" | "D";
+    explanation: string;
+    difficulty: "easy" | "medium" | "hard";
+    source_reference: string;
+    verification_status: "draft";
+    publication_status: "unpublished";
+    created_by: string;
+  }> = [];
+
+  for (let index = 0; index < parsed.items.length; index += 1) {
+    const item = parsed.items[index];
+    const itemNumber = index + 1;
+    const subjectId = subjectBySlug.get(item.subjectSlug.toLowerCase());
+    if (!subjectId) {
+      return {
+        status: "error",
+        message: `Item ${itemNumber}: Unknown active subjectSlug "${item.subjectSlug}".`,
+      };
+    }
+
+    let topicId: string | null = null;
+    if (item.topicSlug) {
+      topicId = topicByKey.get(`${subjectId}:${item.topicSlug.toLowerCase()}`) ?? null;
+      if (!topicId) {
+        return {
+          status: "error",
+          message: `Item ${itemNumber}: Unknown topicSlug "${item.topicSlug}" for subject "${item.subjectSlug}".`,
+        };
+      }
+    }
+
+    rows.push({
+      subject_id: subjectId,
+      topic_id: topicId,
+      question_text: item.questionText,
+      question_image_url: item.questionImageUrl ? item.questionImageUrl : null,
+      question_type: "mcq_single",
+      option_a: item.optionA,
+      option_b: item.optionB,
+      option_c: item.optionC,
+      option_d: item.optionD,
+      correct_option: item.correctOption,
+      explanation: item.explanation,
+      difficulty: item.difficulty,
+      source_reference: item.sourceReference,
+      verification_status: "draft",
+      publication_status: "unpublished",
+      created_by: actor.adminId,
+    });
+  }
+
+  const { error } = await admin.from("questions").insert(rows);
+  if (error) {
+    return { status: "error", message: error.message };
+  }
+
+  revalidatePath("/admin/questions");
+  revalidatePath("/admin");
+  return {
+    status: "success",
+    message: `Imported ${rows.length} question(s) as Draft. Verify and approve before publishing.`,
+  };
 }
 
 export async function createExamAction(

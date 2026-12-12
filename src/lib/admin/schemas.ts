@@ -141,6 +141,94 @@ export const assignExamQuestionSchema = z.object({
   sectionLabel: z.string().trim().max(100).default(""),
 });
 
+export const bulkQuestionItemSchema = z.object({
+  subjectSlug: z
+    .string()
+    .trim()
+    .min(1, "subjectSlug is required."),
+  topicSlug: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .transform((val) => (val ? val : null)),
+  questionText: z
+    .string()
+    .trim()
+    .min(5, "questionText must be at least 5 characters.")
+    .max(5000, "questionText is too long."),
+  questionImageUrl: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .transform((val) => (val ? val : null))
+    .refine(
+      (val) => {
+        if (!val) return true;
+        try {
+          const parsed = new URL(val);
+          return parsed.protocol === "https:" || parsed.protocol === "http:";
+        } catch {
+          return false;
+        }
+      },
+      { message: "questionImageUrl must be a valid http(s) URL." }
+    ),
+  optionA: z.string().trim().min(1, "optionA is required.").max(1000),
+  optionB: z.string().trim().min(1, "optionB is required.").max(1000),
+  optionC: z.string().trim().min(1, "optionC is required.").max(1000),
+  optionD: z.string().trim().min(1, "optionD is required.").max(1000),
+  correctOption: z.enum(["A", "B", "C", "D"]),
+  explanation: z.string().trim().max(5000).default(""),
+  difficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
+  sourceReference: z
+    .string()
+    .trim()
+    .min(3, "sourceReference is required for traceability (e.g. NTA NCET 2024).")
+    .max(300),
+});
+
+export const bulkQuestionImportSchema = z
+  .array(bulkQuestionItemSchema)
+  .min(1, "Provide at least 1 question object in the JSON array.")
+  .max(100, "Maximum 100 questions can be imported per batch.");
+
+export type BulkQuestionItemInput = z.infer<typeof bulkQuestionItemSchema>;
+
+export function parseBulkQuestionJson(
+  rawJson: string
+):
+  | { ok: true; items: BulkQuestionItemInput[] }
+  | { ok: false; message: string } {
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawJson);
+  } catch {
+    return {
+      ok: false,
+      message: "Invalid JSON syntax. Paste a JSON array of question objects.",
+    };
+  }
+
+  const validated = bulkQuestionImportSchema.safeParse(parsedJson);
+  if (!validated.success) {
+    const firstIssue = validated.error.issues[0];
+    const indexPart =
+      typeof firstIssue?.path[0] === "number"
+        ? `Item #${firstIssue.path[0] + 1}`
+        : "Import payload";
+    const fieldPart =
+      firstIssue?.path[1] !== undefined ? ` (${String(firstIssue.path[1])})` : "";
+    return {
+      ok: false,
+      message: `${indexPart}${fieldPart}: ${firstIssue?.message ?? "Invalid question item."}`,
+    };
+  }
+
+  return { ok: true, items: validated.data };
+}
+
 export type QuestionWorkflowAction =
   | "verify"
   | "approve"

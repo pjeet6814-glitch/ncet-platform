@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseBulkQuestionJson,
   questionSchema,
   resolveQuestionWorkflowTransition,
   slugifyText,
@@ -102,6 +103,57 @@ describe("questionSchema", () => {
       correctOption: "B",
     });
     expect(res.success).toBe(false);
+  });
+});
+
+describe("parseBulkQuestionJson", () => {
+  it("parses valid JSON array with required sourceReference", () => {
+    const res = parseBulkQuestionJson(
+      JSON.stringify([
+        {
+          subjectSlug: "teaching-aptitude",
+          topicSlug: "learner-characteristics-needs",
+          questionText: "Sample verified prompt text?",
+          optionA: "Option 1",
+          optionB: "Option 2",
+          optionC: "Option 3",
+          optionD: "Option 4",
+          correctOption: "A",
+          explanation: "Verified explanation.",
+          difficulty: "medium",
+          sourceReference: "NTA NCET Official Paper",
+        },
+      ])
+    );
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.items).toHaveLength(1);
+      expect(res.items[0]?.subjectSlug).toBe("teaching-aptitude");
+    }
+  });
+
+  it("rejects items missing sourceReference or invalid JSON", () => {
+    expect(parseBulkQuestionJson("{bad json").ok).toBe(false);
+
+    const missingSource = parseBulkQuestionJson(
+      JSON.stringify([
+        {
+          subjectSlug: "english",
+          questionText: "Sample question prompt?",
+          optionA: "A",
+          optionB: "B",
+          optionC: "C",
+          optionD: "D",
+          correctOption: "B",
+          sourceReference: "",
+        },
+      ])
+    );
+    expect(missingSource.ok).toBe(false);
+    if (!missingSource.ok) {
+      expect(missingSource.message).toContain("Item #1 (sourceReference)");
+    }
   });
 });
 
