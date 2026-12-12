@@ -71,7 +71,7 @@ test.describe("Public platform and CSS integrity", () => {
 });
 
 test.describe("Dark mode persistence", () => {
-  test("toggles dark mode and persists across page reload", async ({
+  test("toggles dark mode and persists selected palettes across reload", async ({
     page,
   }) => {
     await page.goto("/");
@@ -81,15 +81,35 @@ test.describe("Dark mode persistence", () => {
     await toggle.click();
 
     await expect(page.locator("html")).toHaveClass(/dark/);
+    // Default dark palette is neutral graphite (#0d0f12 -> rgb(13, 15, 18))
+    const graphiteBg = await page
+      .locator("body")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(graphiteBg).toBe("rgb(13, 15, 18)");
+
+    // Open palette picker and switch to True Black dark palette
+    await page.getByRole("button", { name: /Choose color palette/i }).click();
+    await page.getByRole("button", { name: /True Black/i }).click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-dark-palette",
+      "oled-black"
+    );
 
     await page.reload();
     await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-dark-palette",
+      "oled-black"
+    );
 
-    const lightToggle = page.getByRole("button", {
-      name: /Switch to light mode/i,
-    });
-    await lightToggle.click();
+    // Switch to Warm Paper light palette
+    await page.getByRole("button", { name: /Choose color palette/i }).click();
+    await page.getByRole("button", { name: /Warm Paper/i }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-light-palette",
+      "warm-paper"
+    );
   });
 });
 

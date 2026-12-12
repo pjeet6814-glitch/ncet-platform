@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/layout/container";
 import {
+  ThemePalettePanel,
+  ThemePalettePopover,
   ThemePreferenceSelector,
   ThemeToggleButton,
 } from "@/components/theme/theme-toggle";
@@ -117,8 +119,9 @@ export function SiteHeader({
             </Suspense>
           </nav>
 
-          <div className="hidden items-center gap-2.5 md:flex">
+          <div className="hidden items-center gap-2 md:flex">
             <ThemeToggleButton />
+            <ThemePalettePopover />
             {authState.isAuthenticated ? (
               <>
                 {authState.role === "admin" ? (
@@ -154,20 +157,23 @@ export function SiteHeader({
             )}
           </div>
 
-          <button
-            type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground hover:bg-surface md:hidden"
-            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-navigation"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-          >
-            {mobileMenuOpen ? (
-              <X className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
+          <div className="flex items-center gap-2 md:hidden">
+            <ThemeToggleButton />
+            <button
+              type="button"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground hover:bg-surface"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-navigation"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       </Container>
 
@@ -192,11 +198,14 @@ export function SiteHeader({
                 />
               </Suspense>
             </nav>
-            <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
-              <span className="text-xs font-medium text-muted-foreground">
-                Theme
-              </span>
-              <ThemePreferenceSelector />
+            <div className="mt-4 space-y-3 border-t border-border pt-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Theme
+                </span>
+                <ThemePreferenceSelector />
+              </div>
+              <ThemePalettePanel compact />
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-border pt-4">
               {authState.isAuthenticated ? (

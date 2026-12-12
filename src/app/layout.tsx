@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: siteConfig.description,
 };
 
-const themeInitScript = `(function(){try{var p=localStorage.getItem('ncet-theme')||'system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
+const themeInitScript = `(function(){try{var p=localStorage.getItem('ncet-theme')||'system';var lp=localStorage.getItem('ncet-light-palette')||'classic-navy';var dp=localStorage.getItem('ncet-dark-palette')||'graphite';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.lightPalette=lp;r.dataset.darkPalette=dp;if(d){r.classList.add('dark');}else{r.classList.remove('dark');}}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

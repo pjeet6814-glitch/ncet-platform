@@ -2,6 +2,7 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Default Light Palette: classic-navy */
 :root {
   color-scheme: light;
   --background: #ffffff;
@@ -22,8 +23,63 @@
   --danger: #b91c1c;
 }
 
+/* Light Palette: warm-paper */
+html[data-light-palette="warm-paper"] {
+  --background: #fbfaf7;
+  --foreground: #1c1917;
+  --surface: #f3efe6;
+  --surface-muted: #eae4d7;
+  --border: #dfd7c7;
+  --border-strong: #c8bea9;
+  --primary: #1e3a5f;
+  --primary-hover: #284b7a;
+  --primary-foreground: #ffffff;
+  --accent: #1d4ed8;
+  --accent-soft: #ebe7dc;
+  --muted-foreground: #44403c;
+  --subtle-foreground: #78716c;
+}
+
+/* Light Palette: cool-slate */
+html[data-light-palette="cool-slate"] {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --surface: #eef2f6;
+  --surface-muted: #e2e8f0;
+  --border: #d5dde7;
+  --border-strong: #bac5d4;
+  --primary: #0f274a;
+  --primary-hover: #173a6e;
+  --primary-foreground: #ffffff;
+  --accent: #1d4ed8;
+  --accent-soft: #e2e8f0;
+  --muted-foreground: #334155;
+  --subtle-foreground: #64748b;
+}
+
+/* Default Dark Palette: graphite (neutral charcoal, restrained accent) */
 html.dark {
   color-scheme: dark;
+  --background: #0d0f12;
+  --foreground: #f3f4f6;
+  --surface: #16191f;
+  --surface-muted: #1e232b;
+  --border: #2a303c;
+  --border-strong: #3a4252;
+  --primary: #2563eb;
+  --primary-hover: #3b82f6;
+  --primary-foreground: #ffffff;
+  --accent: #93c5fd;
+  --accent-soft: #1e2430;
+  --muted-foreground: #d1d5db;
+  --subtle-foreground: #9ca3af;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+}
+
+/* Dark Palette: midnight-navy */
+html.dark[data-dark-palette="midnight-navy"] {
   --background: #0b1220;
   --foreground: #f1f5f9;
   --surface: #111a2e;
@@ -37,9 +93,23 @@ html.dark {
   --accent-soft: #172554;
   --muted-foreground: #cbd5e1;
   --subtle-foreground: #94a3b8;
-  --success: #4ade80;
-  --warning: #fbbf24;
-  --danger: #f87171;
+}
+
+/* Dark Palette: oled-black */
+html.dark[data-dark-palette="oled-black"] {
+  --background: #000000;
+  --foreground: #f8fafc;
+  --surface: #0d0e12;
+  --surface-muted: #171920;
+  --border: #262932;
+  --border-strong: #383d4a;
+  --primary: #2563eb;
+  --primary-hover: #3b82f6;
+  --primary-foreground: #ffffff;
+  --accent: #93c5fd;
+  --accent-soft: #171b26;
+  --muted-foreground: #d4d4d8;
+  --subtle-foreground: #a1a1aa;
 }
 
 @theme inline {

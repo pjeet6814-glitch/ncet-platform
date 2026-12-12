@@ -7,7 +7,10 @@ import { signOutAction } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/layout/container";
 import { StatusNotice } from "@/components/ui/status-notice";
-import { ThemeToggleButton } from "@/components/theme/theme-toggle";
+import {
+  ThemePalettePopover,
+  ThemeToggleButton,
+} from "@/components/theme/theme-toggle";
 
 const adminNavItems = [
   { label: "Overview", href: "/admin" },
@@ -72,6 +75,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
 
             <div className="flex items-center gap-2">
               <ThemeToggleButton />
+              <ThemePalettePopover />
               <Button variant="outline" size="sm" asChild>
                 <Link href="/dashboard">Student View</Link>
               </Button>

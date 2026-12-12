@@ -28,7 +28,7 @@ export default defineConfig({
     : {
         webServer: {
           command: `npm run start -- -p ${port}`,
-          url: `${baseURL}/api/health`,
+          port,
           reuseExistingServer: false,
           timeout: 60_000,
         },

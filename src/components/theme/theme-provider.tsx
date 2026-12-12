@@ -8,16 +8,29 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  DEFAULT_DARK_PALETTE,
+  DEFAULT_LIGHT_PALETTE,
+  isDarkPaletteId,
+  isLightPaletteId,
+  type DarkPaletteId,
+  type LightPaletteId,
+  type ResolvedTheme,
+  type ThemePreference,
+} from "@/components/theme/theme-config";
 
-export type ThemePreference = "light" | "dark" | "system";
-export type ResolvedTheme = "light" | "dark";
-
-const STORAGE_KEY = "ncet-theme";
+const THEME_STORAGE_KEY = "ncet-theme";
+const LIGHT_PALETTE_KEY = "ncet-light-palette";
+const DARK_PALETTE_KEY = "ncet-dark-palette";
 
 interface ThemeContextValue {
   preference: ThemePreference;
   resolvedTheme: ResolvedTheme;
+  lightPalette: LightPaletteId;
+  darkPalette: DarkPaletteId;
   setPreference: (next: ThemePreference) => void;
+  setLightPalette: (next: LightPaletteId) => void;
+  setDarkPalette: (next: DarkPaletteId) => void;
   toggleLightDark: () => void;
 }
 
@@ -33,7 +46,7 @@ function getSystemTheme(): ResolvedTheme {
 function readStoredPreference(): ThemePreference {
   if (typeof window === "undefined") return "system";
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === "light" || raw === "dark" || raw === "system") {
       return raw;
     }
@@ -43,12 +56,47 @@ function readStoredPreference(): ThemePreference {
   return "system";
 }
 
-function applyThemeToDocument(preference: ThemePreference): ResolvedTheme {
+function readStoredLightPalette(): LightPaletteId {
+  if (typeof window === "undefined") return DEFAULT_LIGHT_PALETTE;
+  try {
+    const raw = window.localStorage.getItem(LIGHT_PALETTE_KEY);
+    if (isLightPaletteId(raw)) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return DEFAULT_LIGHT_PALETTE;
+}
+
+function readStoredDarkPalette(): DarkPaletteId {
+  if (typeof window === "undefined") return DEFAULT_DARK_PALETTE;
+  try {
+    const raw = window.localStorage.getItem(DARK_PALETTE_KEY);
+    if (isDarkPaletteId(raw)) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return DEFAULT_DARK_PALETTE;
+}
+
+function applyAppearanceToDocument(
+  preference: ThemePreference,
+  lightPalette: LightPaletteId,
+  darkPalette: DarkPaletteId
+): ResolvedTheme {
   const resolved: ResolvedTheme =
     preference === "system" ? getSystemTheme() : preference;
+
   if (typeof document !== "undefined") {
-    document.documentElement.classList.toggle("dark", resolved === "dark");
+    const root = document.documentElement;
+    root.classList.toggle("dark", resolved === "dark");
+    root.dataset.lightPalette = lightPalette;
+    root.dataset.darkPalette = darkPalette;
   }
+
   return resolved;
 }
 
@@ -67,6 +115,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(() =>
     readStoredPreference()
   );
+  const [lightPalette, setLightPaletteState] = useState<LightPaletteId>(() =>
+    readStoredLightPalette()
+  );
+  const [darkPalette, setDarkPaletteState] = useState<DarkPaletteId>(() =>
+    readStoredDarkPalette()
+  );
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() =>
     getSystemTheme()
   );
@@ -75,8 +129,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     preference === "system" ? systemTheme : preference;
 
   useEffect(() => {
-    applyThemeToDocument(preference);
-  }, [preference, systemTheme]);
+    applyAppearanceToDocument(preference, lightPalette, darkPalette);
+  }, [preference, lightPalette, darkPalette, systemTheme]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -86,8 +140,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     media.addEventListener("change", onChange);
 
     const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) {
+      if (event.key === THEME_STORAGE_KEY) {
         setPreferenceState(readStoredPreference());
+      } else if (event.key === LIGHT_PALETTE_KEY) {
+        setLightPaletteState(readStoredLightPalette());
+      } else if (event.key === DARK_PALETTE_KEY) {
+        setDarkPaletteState(readStoredDarkPalette());
       }
     };
     window.addEventListener("storage", onStorage);
@@ -98,15 +156,44 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const setPreference = useCallback((next: ThemePreference) => {
-    setPreferenceState(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Ignore storage access errors
-    }
-    applyThemeToDocument(next);
-  }, []);
+  const setPreference = useCallback(
+    (next: ThemePreference) => {
+      setPreferenceState(next);
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage access errors
+      }
+      applyAppearanceToDocument(next, lightPalette, darkPalette);
+    },
+    [darkPalette, lightPalette]
+  );
+
+  const setLightPalette = useCallback(
+    (next: LightPaletteId) => {
+      setLightPaletteState(next);
+      try {
+        window.localStorage.setItem(LIGHT_PALETTE_KEY, next);
+      } catch {
+        // Ignore storage access errors
+      }
+      applyAppearanceToDocument(preference, next, darkPalette);
+    },
+    [darkPalette, preference]
+  );
+
+  const setDarkPalette = useCallback(
+    (next: DarkPaletteId) => {
+      setDarkPaletteState(next);
+      try {
+        window.localStorage.setItem(DARK_PALETTE_KEY, next);
+      } catch {
+        // Ignore storage access errors
+      }
+      applyAppearanceToDocument(preference, lightPalette, next);
+    },
+    [lightPalette, preference]
+  );
 
   const toggleLightDark = useCallback(() => {
     const next: ThemePreference = resolvedTheme === "dark" ? "light" : "dark";
@@ -116,7 +203,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const safeValue: ThemeContextValue = {
     preference: hydrated ? preference : "system",
     resolvedTheme: hydrated ? resolvedTheme : "light",
+    lightPalette: hydrated ? lightPalette : DEFAULT_LIGHT_PALETTE,
+    darkPalette: hydrated ? darkPalette : DEFAULT_DARK_PALETTE,
     setPreference,
+    setLightPalette,
+    setDarkPalette,
     toggleLightDark,
   };
 
@@ -132,4 +223,3 @@ export function useTheme() {
   }
   return context;
 }
-

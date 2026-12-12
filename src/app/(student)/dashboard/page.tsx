@@ -22,7 +22,10 @@ import {
 } from "@/components/ui/card";
 import { Container } from "@/components/layout/container";
 import { StatusNotice } from "@/components/ui/status-notice";
-import { ThemePreferenceSelector } from "@/components/theme/theme-toggle";
+import {
+  ThemePalettePanel,
+  ThemePreferenceSelector,
+} from "@/components/theme/theme-toggle";
 
 export const metadata: Metadata = {
   title: "Student Dashboard",
@@ -344,11 +347,15 @@ async function DashboardContent() {
           <div>
             <CardTitle>Display Settings</CardTitle>
             <CardDescription>
-              Choose Light, Dark, or System appearance across the platform.
+              Choose Light, Dark, or System mode and customize your color
+              palette.
             </CardDescription>
           </div>
           <ThemePreferenceSelector />
         </CardHeader>
+        <CardContent>
+          <ThemePalettePanel />
+        </CardContent>
       </Card>
     </div>
   );

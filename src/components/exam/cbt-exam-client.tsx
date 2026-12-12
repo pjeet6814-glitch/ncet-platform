@@ -24,7 +24,10 @@ import {
 import type { QuestionVisitStatus } from "@/types/exam";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ThemeToggleButton } from "@/components/theme/theme-toggle";
+import {
+  ThemePalettePopover,
+  ThemeToggleButton,
+} from "@/components/theme/theme-toggle";
 
 interface CbtExamClientProps {
   workspace: AttemptWorkspacePayload;
@@ -426,6 +429,7 @@ export function CbtExamClient({ workspace }: CbtExamClientProps) {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <ThemeToggleButton />
+            <ThemePalettePopover />
             <div
               className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-sm font-bold ${timerToneClass}`}
               aria-live="polite"
