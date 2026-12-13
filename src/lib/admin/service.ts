@@ -51,18 +51,41 @@ export async function loadAdminOverviewData() {
     programsRes,
     subjectsRes,
     topicsRes,
-    questionsRes,
-    examsRes,
+    questionsTotalRes,
+    questionsDraftRes,
+    questionsVerifiedRes,
+    questionsApprovedRes,
+    questionsPublishedRes,
+    examsTotalRes,
+    examsPublishedRes,
     studentsRes,
     attemptsRes,
   ] = await Promise.all([
     admin.from("exam_programs").select("id", { count: "exact", head: true }),
     admin.from("subjects").select("id", { count: "exact", head: true }),
     admin.from("topics").select("id", { count: "exact", head: true }),
+    admin.from("questions").select("id", { count: "exact", head: true }),
     admin
       .from("questions")
-      .select("verification_status, publication_status"),
-    admin.from("exams").select("publication_status"),
+      .select("id", { count: "exact", head: true })
+      .eq("verification_status", "draft"),
+    admin
+      .from("questions")
+      .select("id", { count: "exact", head: true })
+      .eq("verification_status", "verified"),
+    admin
+      .from("questions")
+      .select("id", { count: "exact", head: true })
+      .eq("verification_status", "approved"),
+    admin
+      .from("questions")
+      .select("id", { count: "exact", head: true })
+      .eq("publication_status", "published"),
+    admin.from("exams").select("id", { count: "exact", head: true }),
+    admin
+      .from("exams")
+      .select("id", { count: "exact", head: true })
+      .eq("publication_status", "published"),
     admin
       .from("profiles")
       .select("id", { count: "exact", head: true })
@@ -70,28 +93,17 @@ export async function loadAdminOverviewData() {
     admin.from("attempts").select("id", { count: "exact", head: true }),
   ]);
 
-  const questions = questionsRes.data ?? [];
-  const exams = examsRes.data ?? [];
-
   return {
     programsCount: programsRes.count ?? 0,
     subjectsCount: subjectsRes.count ?? 0,
     topicsCount: topicsRes.count ?? 0,
-    questionsTotal: questions.length,
-    questionsDraft: questions.filter((q) => q.verification_status === "draft")
-      .length,
-    questionsVerified: questions.filter(
-      (q) => q.verification_status === "verified"
-    ).length,
-    questionsApproved: questions.filter(
-      (q) => q.verification_status === "approved"
-    ).length,
-    questionsPublished: questions.filter(
-      (q) => q.publication_status === "published"
-    ).length,
-    examsTotal: exams.length,
-    examsPublished: exams.filter((e) => e.publication_status === "published")
-      .length,
+    questionsTotal: questionsTotalRes.count ?? 0,
+    questionsDraft: questionsDraftRes.count ?? 0,
+    questionsVerified: questionsVerifiedRes.count ?? 0,
+    questionsApproved: questionsApprovedRes.count ?? 0,
+    questionsPublished: questionsPublishedRes.count ?? 0,
+    examsTotal: examsTotalRes.count ?? 0,
+    examsPublished: examsPublishedRes.count ?? 0,
     studentsCount: studentsRes.count ?? 0,
     attemptsCount: attemptsRes.count ?? 0,
   };
