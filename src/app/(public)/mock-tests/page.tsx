@@ -1,18 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Clock, FolderOpen, HelpCircle } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { getPublishedExams } from "@/lib/exams/catalogue";
-import { Badge } from "@/components/ui/badge";
+import { MockTestsCatalogueClient } from "@/components/mock-tests/mock-tests-catalogue-client";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Container } from "@/components/layout/container";
 import { StatusNotice } from "@/components/ui/status-notice";
 
@@ -29,16 +21,10 @@ const modeOptions = [
   { label: "Chapter-Wise", value: "chapter_wise" },
 ];
 
-function formatModeLabel(mode: "full_length" | "subject_wise" | "chapter_wise") {
-  if (mode === "full_length") return "Full-Length Mock";
-  if (mode === "subject_wise") return "Subject-Wise";
-  return "Chapter-Wise";
-}
-
 async function MockTestsCatalogue({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string }>;
+  searchParams: Promise<{ mode?: string; q?: string; subject?: string }>;
 }) {
   const resolved = await searchParams;
   const activeMode = resolved.mode ?? "";
@@ -105,55 +91,11 @@ async function MockTestsCatalogue({
       ) : null}
 
       {exams.length > 0 ? (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {exams.map((exam) => (
-            <Card key={exam.id} className="flex flex-col justify-between">
-              <div>
-                <CardHeader>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="primary">{exam.programCode}</Badge>
-                    <Badge variant="neutral">
-                      {formatModeLabel(exam.mode)}
-                    </Badge>
-                    {exam.subjectName ? (
-                      <Badge variant="outline">{exam.subjectName}</Badge>
-                    ) : null}
-                  </div>
-                  <CardTitle className="mt-2">{exam.title}</CardTitle>
-                  {exam.description ? (
-                    <CardDescription>{exam.description}</CardDescription>
-                  ) : null}
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-surface p-3 text-xs">
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      <span>{exam.durationMinutes} mins</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <HelpCircle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      <span>{exam.totalQuestions} questions</span>
-                    </div>
-                    <div className="col-span-2 font-mono text-[11px] text-subtle-foreground">
-                      Marking: +{exam.positiveMarks} / -{exam.negativeMarks}
-                    </div>
-                  </div>
-                </CardContent>
-              </div>
-              <CardFooter className="justify-between bg-surface/60">
-                <span className="text-xs font-medium text-subtle-foreground">
-                  Free access
-                </span>
-                <Button variant="primary" size="sm" asChild>
-                  <Link href={`/mock-tests/${exam.id}`}>
-                    View &amp; Start
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </Button>
-              </CardFooter>
-            </Card>
-          ))}
-        </div>
+        <MockTestsCatalogueClient
+          exams={exams}
+          initialQuery={resolved.q ?? ""}
+          initialSubject={resolved.subject ?? ""}
+        />
       ) : null}
     </div>
   );
