@@ -6,7 +6,19 @@ import {
   deriveQuestionVisitStatus,
   type AnswerOption,
 } from "@/lib/exams/palette";
+import {
+  buildResultSnapshot,
+  computeAttemptComparison,
+  computePercentileRank,
+  type PreviousAttemptComparison,
+  type ResultSnapshot,
+} from "@/lib/exams/analytics";
+import {
+  parseSectionConfigs,
+  type ExamSectionConfig,
+} from "@/lib/exams/sections";
 import type { SaveResponsePayload } from "@/lib/exams/schemas";
+import type { Json } from "@/types/database";
 import type { QuestionVisitStatus } from "@/types/exam";
 
 export interface ClientExamQuestion {
@@ -14,16 +26,22 @@ export interface ClientExamQuestion {
   order: number;
   sectionLabel: string;
   questionText: string;
+  questionTextHi: string | null;
   questionImageUrl: string | null;
   optionA: string;
   optionB: string;
   optionC: string;
   optionD: string;
+  optionAHi: string | null;
+  optionBHi: string | null;
+  optionCHi: string | null;
+  optionDHi: string | null;
   positiveMarks: number;
   negativeMarks: number;
   selectedOption: AnswerOption | null;
   isMarkedForReview: boolean;
   visitStatus: QuestionVisitStatus;
+  timeSpentSeconds: number;
 }
 
 export interface AttemptWorkspacePayload {
@@ -31,10 +49,13 @@ export interface AttemptWorkspacePayload {
   examId: string;
   examTitle: string;
   programCode: string;
+  candidateName: string;
   durationMinutes: number;
   startedAt: string;
   expiresAt: string;
   serverNowIso: string;
+  lastQuestionIndex: number;
+  sectionConfigs: ExamSectionConfig[];
   questions: ClientExamQuestion[];
 }
 
@@ -42,16 +63,28 @@ export interface ResultQuestionBreakdown {
   questionId: string;
   order: number;
   sectionLabel: string;
+  subjectId: string;
+  topicId: string | null;
+  topicName: string | null;
+  difficulty: "easy" | "medium" | "hard";
   questionText: string;
+  questionTextHi: string | null;
   questionImageUrl: string | null;
   optionA: string;
   optionB: string;
   optionC: string;
   optionD: string;
+  optionAHi: string | null;
+  optionBHi: string | null;
+  optionCHi: string | null;
+  optionDHi: string | null;
   selectedOption: AnswerOption | null;
   correctOption: AnswerOption;
   explanation: string;
   isCorrect: boolean | null;
+  isMarkedForReview: boolean;
+  visitStatus: QuestionVisitStatus;
+  timeSpentSeconds: number;
   marksAwarded: number;
   positiveMarks: number;
   negativeMarks: number;
@@ -71,6 +104,14 @@ export interface AttemptResultPayload {
   incorrectCount: number;
   unansweredCount: number;
   totalQuestions: number;
+  snapshot: ResultSnapshot;
+  cohort: {
+    percentile: number | null;
+    rank: number | null;
+    cohortSize: number;
+  };
+  previousComparison: PreviousAttemptComparison | null;
+  bookmarks: Record<string, string>;
   questions: ResultQuestionBreakdown[];
 }
 
@@ -227,6 +268,22 @@ export async function startOrResumeAttempt(params: {
     .single();
 
   if (createError || !createdAttempt) {
+    // Handle concurrent click hitting unique partial index (one active attempt per student per exam)
+    if (createError?.code === "23505") {
+      const { data: raceActive } = await admin
+        .from("attempts")
+        .select("id")
+        .eq("exam_id", exam.id)
+        .eq("student_id", params.studentId)
+        .eq("status", "in_progress")
+        .maybeSingle();
+      if (raceActive) {
+        return {
+          ok: true,
+          data: { attemptId: raceActive.id, resumed: true },
+        };
+      }
+    }
     return {
       ok: false,
       code: "DATABASE_ERROR",
@@ -288,7 +345,9 @@ export async function loadAttemptWorkspace(params: {
 
   const { data: attempt, error: attemptError } = await admin
     .from("attempts")
-    .select("id, exam_id, student_id, status, started_at, expires_at")
+    .select(
+      "id, exam_id, student_id, status, started_at, expires_at, last_question_index"
+    )
     .eq("id", params.attemptId)
     .maybeSingle();
 
@@ -336,24 +395,34 @@ export async function loadAttemptWorkspace(params: {
     };
   }
 
-  const [examResult, examQuestionsResult, responsesResult] = await Promise.all([
-    admin
-      .from("exams")
-      .select("id, title, program_id, duration_minutes, positive_marks, negative_marks")
-      .eq("id", attempt.exam_id)
-      .single(),
-    admin
-      .from("exam_questions")
-      .select(
-        "question_id, question_order, section_label, positive_marks_override, negative_marks_override"
-      )
-      .eq("exam_id", attempt.exam_id)
-      .order("question_order", { ascending: true }),
-    admin
-      .from("responses")
-      .select("question_id, selected_option, visit_status, is_marked_for_review")
-      .eq("attempt_id", attempt.id),
-  ]);
+  const [examResult, examQuestionsResult, responsesResult, profileResult] =
+    await Promise.all([
+      admin
+        .from("exams")
+        .select(
+          "id, title, program_id, duration_minutes, positive_marks, negative_marks, section_configs"
+        )
+        .eq("id", attempt.exam_id)
+        .single(),
+      admin
+        .from("exam_questions")
+        .select(
+          "question_id, question_order, section_label, positive_marks_override, negative_marks_override"
+        )
+        .eq("exam_id", attempt.exam_id)
+        .order("question_order", { ascending: true }),
+      admin
+        .from("responses")
+        .select(
+          "question_id, selected_option, visit_status, is_marked_for_review, time_spent_seconds"
+        )
+        .eq("attempt_id", attempt.id),
+      admin
+        .from("profiles")
+        .select("full_name, email")
+        .eq("id", attempt.student_id)
+        .maybeSingle(),
+    ]);
 
   if (examResult.error || !examResult.data || examQuestionsResult.error) {
     return {
@@ -377,7 +446,7 @@ export async function loadAttemptWorkspace(params: {
       ? admin
           .from("questions")
           .select(
-            "id, question_text, question_image_url, option_a, option_b, option_c, option_d"
+            "id, question_text, question_text_hi, question_image_url, option_a, option_b, option_c, option_d, option_a_hi, option_b_hi, option_c_hi, option_d_hi"
           )
           .in("id", questionIds)
       : Promise.resolve({ data: [], error: null }),
@@ -409,11 +478,16 @@ export async function loadAttemptWorkspace(params: {
       order: eq.question_order,
       sectionLabel: eq.section_label,
       questionText: q.question_text,
+      questionTextHi: q.question_text_hi ?? null,
       questionImageUrl: q.question_image_url,
       optionA: q.option_a,
       optionB: q.option_b,
       optionC: q.option_c,
       optionD: q.option_d,
+      optionAHi: q.option_a_hi ?? null,
+      optionBHi: q.option_b_hi ?? null,
+      optionCHi: q.option_c_hi ?? null,
+      optionDHi: q.option_d_hi ?? null,
       positiveMarks:
         eq.positive_marks_override !== null
           ? Number(eq.positive_marks_override)
@@ -425,8 +499,19 @@ export async function loadAttemptWorkspace(params: {
       selectedOption: saved?.selected_option ?? null,
       isMarkedForReview: saved?.is_marked_for_review ?? false,
       visitStatus: saved?.visit_status ?? "not_visited",
+      timeSpentSeconds: saved?.time_spent_seconds ?? 0,
     });
   }
+
+  const candidateName =
+    profileResult.data?.full_name?.trim() ||
+    profileResult.data?.email ||
+    "Candidate";
+
+  const clampedLastIndex = Math.min(
+    Math.max(0, attempt.last_question_index ?? 0),
+    Math.max(0, clientQuestions.length - 1)
+  );
 
   return {
     ok: true,
@@ -437,10 +522,13 @@ export async function loadAttemptWorkspace(params: {
         examId: exam.id,
         examTitle: exam.title,
         programCode: programResult.data?.code ?? "NCET",
+        candidateName,
         durationMinutes: exam.duration_minutes,
         startedAt: attempt.started_at,
         expiresAt: attempt.expires_at,
         serverNowIso: new Date().toISOString(),
+        lastQuestionIndex: clampedLastIndex,
+        sectionConfigs: parseSectionConfigs(exam.section_configs),
         questions: clientQuestions,
       },
     },
@@ -467,7 +555,7 @@ export async function saveAttemptResponse(params: {
 
   const { data: attempt, error: attemptError } = await admin
     .from("attempts")
-    .select("id, exam_id, student_id, status, expires_at")
+    .select("id, exam_id, student_id, status, started_at, expires_at")
     .eq("id", params.attemptId)
     .maybeSingle();
 
@@ -531,6 +619,17 @@ export async function saveAttemptResponse(params: {
     };
   }
 
+  const { data: existingResponse } = await admin
+    .from("responses")
+    .select("time_spent_seconds")
+    .eq("attempt_id", attempt.id)
+    .eq("question_id", params.payload.questionId)
+    .maybeSingle();
+
+  const nextTimeSpent =
+    (existingResponse?.time_spent_seconds ?? 0) +
+    (params.payload.timeSpentSecondsDelta ?? 0);
+
   const visitStatus = deriveQuestionVisitStatus({
     visited: params.payload.visited,
     selectedOption: params.payload.selectedOption,
@@ -546,6 +645,7 @@ export async function saveAttemptResponse(params: {
       selected_option: params.payload.selectedOption,
       is_marked_for_review: params.payload.isMarkedForReview,
       visit_status: visitStatus,
+      time_spent_seconds: nextTimeSpent,
       answered_at: params.payload.selectedOption ? savedAt : null,
     },
     { onConflict: "attempt_id,question_id" }
@@ -559,9 +659,138 @@ export async function saveAttemptResponse(params: {
     };
   }
 
+  if (params.payload.lastQuestionIndex !== undefined) {
+    await admin
+      .from("attempts")
+      .update({ last_question_index: params.payload.lastQuestionIndex })
+      .eq("id", attempt.id)
+      .eq("status", "in_progress");
+  }
+
   return {
     ok: true,
     data: { visitStatus, savedAt },
+  };
+}
+
+/**
+ * Re-syncs the client countdown clock with the server and auto-finalizes if expired.
+ */
+export async function syncAttemptClock(params: {
+  attemptId: string;
+  studentId: string;
+}): Promise<
+  ServiceResult<{
+    status: "in_progress" | "submitted" | "auto_submitted" | "expired";
+    serverNowIso: string;
+    expiresAt: string;
+    remainingMs: number;
+  }>
+> {
+  const admin = createAdminSupabaseClient();
+  if (!admin) {
+    return {
+      ok: false,
+      code: "NOT_CONFIGURED",
+      message: "Server database credentials are not configured.",
+    };
+  }
+
+  const { data: attempt, error } = await admin
+    .from("attempts")
+    .select("id, student_id, status, expires_at")
+    .eq("id", params.attemptId)
+    .maybeSingle();
+
+  if (error) {
+    return {
+      ok: false,
+      code: "DATABASE_ERROR",
+      message: "Unable to verify attempt clock.",
+    };
+  }
+
+  if (!attempt) {
+    return {
+      ok: false,
+      code: "NOT_FOUND",
+      message: "Examination attempt not found.",
+    };
+  }
+
+  if (attempt.student_id !== params.studentId) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "You do not own this examination attempt.",
+    };
+  }
+
+  const nowMs = Date.now();
+  if (attempt.status === "in_progress" && nowMs >= Date.parse(attempt.expires_at)) {
+    await finalizeAndGradeAttempt({
+      attemptId: attempt.id,
+      studentId: params.studentId,
+      reason: "auto_submitted",
+    });
+    return {
+      ok: true,
+      data: {
+        status: "auto_submitted",
+        serverNowIso: new Date(nowMs).toISOString(),
+        expiresAt: attempt.expires_at,
+        remainingMs: 0,
+      },
+    };
+  }
+
+  const remainingMs =
+    attempt.status === "in_progress"
+      ? Math.max(0, Date.parse(attempt.expires_at) - nowMs)
+      : 0;
+
+  return {
+    ok: true,
+    data: {
+      status: attempt.status,
+      serverNowIso: new Date(nowMs).toISOString(),
+      expiresAt: attempt.expires_at,
+      remainingMs,
+    },
+  };
+}
+
+/**
+ * Sweeps expired in-progress attempts across all users (invoked by Vercel Cron).
+ */
+export async function sweepExpiredAttempts(): Promise<{
+  checked: number;
+  finalized: number;
+}> {
+  const admin = createAdminSupabaseClient();
+  if (!admin) return { checked: 0, finalized: 0 };
+
+  const nowIso = new Date().toISOString();
+  const { data: expiredRows } = await admin
+    .from("attempts")
+    .select("id, student_id")
+    .eq("status", "in_progress")
+    .lte("expires_at", nowIso)
+    .limit(50);
+
+  let finalized = 0;
+  for (const row of expiredRows ?? []) {
+    const res = await finalizeAndGradeAttempt({
+      attemptId: row.id,
+      studentId: row.student_id,
+      reason: "auto_submitted",
+    });
+    if (res.ok) finalized++;
+  }
+
+  return {
+    checked: (expiredRows ?? []).length,
+    finalized,
   };
 }
 
@@ -585,7 +814,7 @@ export async function finalizeAndGradeAttempt(params: {
 
   const { data: attempt, error: attemptError } = await admin
     .from("attempts")
-    .select("id, exam_id, student_id, status, expires_at")
+    .select("id, exam_id, student_id, status, started_at, expires_at")
     .eq("id", params.attemptId)
     .maybeSingle();
 
@@ -664,13 +893,13 @@ export async function finalizeAndGradeAttempt(params: {
     admin
       .from("exam_questions")
       .select(
-        "question_id, positive_marks_override, negative_marks_override"
+        "question_id, question_order, section_label, positive_marks_override, negative_marks_override"
       )
       .eq("exam_id", attempt.exam_id)
       .order("question_order", { ascending: true }),
     admin
       .from("responses")
-      .select("question_id, selected_option")
+      .select("question_id, selected_option, time_spent_seconds")
       .eq("attempt_id", attempt.id),
   ]);
 
@@ -687,7 +916,7 @@ export async function finalizeAndGradeAttempt(params: {
     questionIds.length > 0
       ? await admin
           .from("questions")
-          .select("id, correct_option")
+          .select("id, subject_id, topic_id, question_text, correct_option")
           .in("id", questionIds)
       : { data: [], error: null };
 
@@ -699,21 +928,29 @@ export async function finalizeAndGradeAttempt(params: {
     };
   }
 
-  const correctOptionMap = new Map(
-    (answerKeyRows ?? []).map((q) => [q.id, q.correct_option])
+  const topicIds = Array.from(
+    new Set((answerKeyRows ?? []).map((q) => q.topic_id).filter((id): id is string => Boolean(id)))
   );
-  const selectedOptionMap = new Map(
-    (responsesResult.data ?? []).map((r) => [r.question_id, r.selected_option])
+  const { data: topicRows } =
+    topicIds.length > 0
+      ? await admin.from("topics").select("id, name").in("id", topicIds)
+      : { data: [] };
+
+  const topicNameMap = new Map((topicRows ?? []).map((t) => [t.id, t.name]));
+  const questionMetaMap = new Map((answerKeyRows ?? []).map((q) => [q.id, q]));
+  const responseMetaMap = new Map(
+    (responsesResult.data ?? []).map((r) => [r.question_id, r])
   );
 
   const gradableItems = (examQuestionsResult.data ?? []).flatMap((eq) => {
-    const correctOption = correctOptionMap.get(eq.question_id);
-    if (!correctOption) return [];
+    const qMeta = questionMetaMap.get(eq.question_id);
+    if (!qMeta) return [];
+    const rMeta = responseMetaMap.get(eq.question_id);
     return [
       {
         questionId: eq.question_id,
-        correctOption,
-        selectedOption: selectedOptionMap.get(eq.question_id) ?? null,
+        correctOption: qMeta.correct_option,
+        selectedOption: rMeta?.selected_option ?? null,
         positiveMarks:
           eq.positive_marks_override !== null
             ? Number(eq.positive_marks_override)
@@ -727,6 +964,7 @@ export async function finalizeAndGradeAttempt(params: {
   });
 
   const summary = gradeExamResponses(gradableItems);
+  const outcomeByQid = new Map(summary.outcomes.map((o) => [o.questionId, o]));
 
   await Promise.all(
     summary.outcomes.map((outcome) =>
@@ -741,6 +979,35 @@ export async function finalizeAndGradeAttempt(params: {
     )
   );
 
+  const snapshot = buildResultSnapshot({
+    startedAtIso: attempt.started_at,
+    submittedAtIso: nowIso,
+    items: (examQuestionsResult.data ?? []).flatMap((eq) => {
+      const qMeta = questionMetaMap.get(eq.question_id);
+      const outcome = outcomeByQid.get(eq.question_id);
+      if (!qMeta || !outcome) return [];
+      const rMeta = responseMetaMap.get(eq.question_id);
+      return [
+        {
+          questionId: eq.question_id,
+          order: eq.question_order,
+          sectionLabel: eq.section_label,
+          subjectId: qMeta.subject_id,
+          topicId: qMeta.topic_id,
+          topicName: qMeta.topic_id ? topicNameMap.get(qMeta.topic_id) ?? null : null,
+          questionText: qMeta.question_text,
+          isCorrect: outcome.isCorrect,
+          marksAwarded: outcome.marksAwarded,
+          positiveMarks:
+            eq.positive_marks_override !== null
+              ? Number(eq.positive_marks_override)
+              : Number(examResult.data.positive_marks),
+          timeSpentSeconds: rMeta?.time_spent_seconds ?? 0,
+        },
+      ];
+    }),
+  });
+
   const gradedAt = new Date().toISOString();
   const { error: gradeSaveError } = await admin
     .from("attempts")
@@ -751,6 +1018,7 @@ export async function finalizeAndGradeAttempt(params: {
       incorrect_count: summary.incorrectCount,
       unanswered_count: summary.unansweredCount,
       total_questions: summary.totalQuestions,
+      result_snapshot: snapshot as unknown as Json,
       graded_at: gradedAt,
     })
     .eq("id", attempt.id);
@@ -867,7 +1135,9 @@ export async function loadAttemptResults(params: {
       .order("question_order", { ascending: true }),
     admin
       .from("responses")
-      .select("question_id, selected_option, is_correct, marks_awarded")
+      .select(
+        "question_id, selected_option, visit_status, is_marked_for_review, time_spent_seconds, is_correct, marks_awarded"
+      )
       .eq("attempt_id", finalAttempt.id),
   ]);
 
@@ -880,7 +1150,13 @@ export async function loadAttemptResults(params: {
   }
 
   const questionIds = (examQuestionsResult.data ?? []).map((eq) => eq.question_id);
-  const [programResult, questionsResult] = await Promise.all([
+  const [
+    programResult,
+    questionsResult,
+    cohortResult,
+    previousAttemptsResult,
+    bookmarksResult,
+  ] = await Promise.all([
     admin
       .from("exam_programs")
       .select("code")
@@ -890,9 +1166,34 @@ export async function loadAttemptResults(params: {
       ? admin
           .from("questions")
           .select(
-            "id, question_text, question_image_url, option_a, option_b, option_c, option_d, correct_option, explanation"
+            "id, subject_id, topic_id, difficulty, question_text, question_text_hi, question_image_url, option_a, option_b, option_c, option_d, option_a_hi, option_b_hi, option_c_hi, option_d_hi, correct_option, explanation"
           )
           .in("id", questionIds)
+      : Promise.resolve({ data: [], error: null }),
+    admin
+      .from("attempts")
+      .select("score")
+      .eq("exam_id", finalAttempt.exam_id)
+      .in("status", ["submitted", "auto_submitted"])
+      .not("score", "is", null),
+    admin
+      .from("attempts")
+      .select(
+        "id, score, max_score, correct_count, incorrect_count, started_at, submitted_at, result_snapshot"
+      )
+      .eq("exam_id", finalAttempt.exam_id)
+      .eq("student_id", finalAttempt.student_id)
+      .in("status", ["submitted", "auto_submitted"])
+      .neq("id", finalAttempt.id)
+      .lt("created_at", finalAttempt.created_at)
+      .order("created_at", { ascending: false })
+      .limit(1),
+    questionIds.length > 0
+      ? admin
+          .from("question_bookmarks")
+          .select("question_id, note")
+          .eq("student_id", params.viewerId)
+          .in("question_id", questionIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
 
@@ -904,6 +1205,19 @@ export async function loadAttemptResults(params: {
     };
   }
 
+  const topicIds = Array.from(
+    new Set(
+      (questionsResult.data ?? [])
+        .map((q) => q.topic_id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  const { data: topicRows } =
+    topicIds.length > 0
+      ? await admin.from("topics").select("id, name").in("id", topicIds)
+      : { data: [] };
+
+  const topicNameMap = new Map((topicRows ?? []).map((t) => [t.id, t.name]));
   const questionMap = new Map((questionsResult.data ?? []).map((q) => [q.id, q]));
   const responseMap = new Map(
     (responsesResult.data ?? []).map((r) => [r.question_id, r])
@@ -919,16 +1233,28 @@ export async function loadAttemptResults(params: {
       questionId: q.id,
       order: eq.question_order,
       sectionLabel: eq.section_label,
+      subjectId: q.subject_id,
+      topicId: q.topic_id,
+      topicName: q.topic_id ? topicNameMap.get(q.topic_id) ?? null : null,
+      difficulty: q.difficulty,
       questionText: q.question_text,
+      questionTextHi: q.question_text_hi ?? null,
       questionImageUrl: q.question_image_url,
       optionA: q.option_a,
       optionB: q.option_b,
       optionC: q.option_c,
       optionD: q.option_d,
+      optionAHi: q.option_a_hi ?? null,
+      optionBHi: q.option_b_hi ?? null,
+      optionCHi: q.option_c_hi ?? null,
+      optionDHi: q.option_d_hi ?? null,
       selectedOption: r?.selected_option ?? null,
       correctOption: q.correct_option,
       explanation: q.explanation,
       isCorrect: r?.is_correct ?? null,
+      isMarkedForReview: r?.is_marked_for_review ?? false,
+      visitStatus: r?.visit_status ?? "not_visited",
+      timeSpentSeconds: r?.time_spent_seconds ?? 0,
       marksAwarded: Number(r?.marks_awarded ?? 0),
       positiveMarks:
         eq.positive_marks_override !== null
@@ -939,6 +1265,84 @@ export async function loadAttemptResults(params: {
           ? Number(eq.negative_marks_override)
           : Number(examResult.data.negative_marks),
     });
+  }
+
+  const storedSnapshot = finalAttempt.result_snapshot as ResultSnapshot | null;
+  const snapshot: ResultSnapshot =
+    storedSnapshot && storedSnapshot.version === 1
+      ? storedSnapshot
+      : buildResultSnapshot({
+          startedAtIso: finalAttempt.started_at,
+          submittedAtIso: finalAttempt.submitted_at ?? finalAttempt.updated_at,
+          items: breakdown.map((b) => ({
+            questionId: b.questionId,
+            order: b.order,
+            sectionLabel: b.sectionLabel,
+            subjectId: b.subjectId,
+            topicId: b.topicId,
+            topicName: b.topicName,
+            questionText: b.questionText,
+            isCorrect: b.isCorrect,
+            marksAwarded: b.marksAwarded,
+            positiveMarks: b.positiveMarks,
+            timeSpentSeconds: b.timeSpentSeconds,
+          })),
+        });
+
+  const cohortScores = (cohortResult.data ?? [])
+    .map((r) => (r.score !== null ? Number(r.score) : null))
+    .filter((n): n is number => n !== null);
+  const cohort = computePercentileRank(snapshot.overall.score, cohortScores);
+
+  const prevRow = (previousAttemptsResult.data ?? [])[0];
+  let previousComparison: PreviousAttemptComparison | null = null;
+  if (prevRow && prevRow.score !== null) {
+    const prevSnap = prevRow.result_snapshot as ResultSnapshot | null;
+    const prevScore = Number(prevRow.score);
+    const prevMax = Number(prevRow.max_score ?? 0);
+    const prevAttempted = prevRow.correct_count + prevRow.incorrect_count;
+    const prevPct =
+      prevSnap?.overall.percentage ??
+      (prevMax > 0 ? Math.round((prevScore / prevMax) * 1000) / 10 : 0);
+    const prevAcc =
+      prevSnap?.overall.accuracyPercent ??
+      (prevAttempted > 0
+        ? Math.round((prevRow.correct_count / prevAttempted) * 1000) / 10
+        : null);
+    const prevTime =
+      prevSnap?.overall.totalTimeSeconds ??
+      (prevRow.submitted_at
+        ? Math.max(
+            0,
+            Math.round(
+              (Date.parse(prevRow.submitted_at) -
+                Date.parse(prevRow.started_at)) /
+                1000
+            )
+          )
+        : 0);
+
+    previousComparison = computeAttemptComparison({
+      current: {
+        score: snapshot.overall.score,
+        percentage: snapshot.overall.percentage,
+        accuracyPercent: snapshot.overall.accuracyPercent,
+        totalTimeSeconds: snapshot.overall.totalTimeSeconds,
+      },
+      previous: {
+        attemptId: prevRow.id,
+        submittedAt: prevRow.submitted_at,
+        score: prevScore,
+        percentage: prevPct,
+        accuracyPercent: prevAcc,
+        totalTimeSeconds: prevTime,
+      },
+    });
+  }
+
+  const bookmarks: Record<string, string> = {};
+  for (const b of bookmarksResult.data ?? []) {
+    bookmarks[b.question_id] = b.note ?? "";
   }
 
   return {
@@ -959,9 +1363,221 @@ export async function loadAttemptResults(params: {
         incorrectCount: finalAttempt.incorrect_count,
         unansweredCount: finalAttempt.unanswered_count,
         totalQuestions: finalAttempt.total_questions,
+        snapshot,
+        cohort,
+        previousComparison,
+        bookmarks,
         questions: breakdown,
       },
     },
+  };
+}
+
+/**
+ * Creates a private custom practice exam & active attempt containing only
+ * the questions answered incorrectly in a finalized parent attempt.
+ */
+export async function createRetryIncorrectAttempt(params: {
+  attemptId: string;
+  studentId: string;
+}): Promise<ServiceResult<{ attemptId: string }>> {
+  const admin = createAdminSupabaseClient();
+  if (!admin) {
+    return {
+      ok: false,
+      code: "NOT_CONFIGURED",
+      message: "Server database credentials are not configured.",
+    };
+  }
+
+  const { data: attempt, error: attemptError } = await admin
+    .from("attempts")
+    .select("id, exam_id, student_id, status")
+    .eq("id", params.attemptId)
+    .maybeSingle();
+
+  if (attemptError) {
+    return {
+      ok: false,
+      code: "DATABASE_ERROR",
+      message: "Unable to verify parent attempt.",
+    };
+  }
+
+  if (!attempt) {
+    return {
+      ok: false,
+      code: "NOT_FOUND",
+      message: "Examination attempt not found.",
+    };
+  }
+
+  if (attempt.student_id !== params.studentId) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "You can only create retry sets from your own attempts.",
+    };
+  }
+
+  if (attempt.status === "in_progress") {
+    return {
+      ok: false,
+      code: "EXAM_UNAVAILABLE",
+      message: "Submit this examination before retrying incorrect questions.",
+    };
+  }
+
+  const [examResult, examQuestionsResult, incorrectResponsesResult] =
+    await Promise.all([
+      admin
+        .from("exams")
+        .select(
+          "id, program_id, title, positive_marks, negative_marks, instructions"
+        )
+        .eq("id", attempt.exam_id)
+        .single(),
+      admin
+        .from("exam_questions")
+        .select(
+          "question_id, question_order, section_label, positive_marks_override, negative_marks_override"
+        )
+        .eq("exam_id", attempt.exam_id)
+        .order("question_order", { ascending: true }),
+      admin
+        .from("responses")
+        .select("question_id")
+        .eq("attempt_id", attempt.id)
+        .eq("is_correct", false),
+    ]);
+
+  if (
+    examResult.error ||
+    !examResult.data ||
+    examQuestionsResult.error ||
+    incorrectResponsesResult.error
+  ) {
+    return {
+      ok: false,
+      code: "DATABASE_ERROR",
+      message: "Unable to load incorrect questions for retry.",
+    };
+  }
+
+  const incorrectIds = new Set(
+    (incorrectResponsesResult.data ?? []).map((r) => r.question_id)
+  );
+  const selectedQuestions = (examQuestionsResult.data ?? []).filter((eq) =>
+    incorrectIds.has(eq.question_id)
+  );
+
+  if (selectedQuestions.length === 0) {
+    return {
+      ok: false,
+      code: "NO_QUESTIONS",
+      message: "You have no incorrect questions in this attempt to retry.",
+    };
+  }
+
+  const durationMinutes = Math.max(5, selectedQuestions.length);
+  const retrySlug = `retry-${attempt.id.slice(0, 8)}-${Date.now().toString(36)}`;
+  const cleanTitle = examResult.data.title.startsWith("Retry Incorrect:")
+    ? examResult.data.title
+    : `Retry Incorrect: ${examResult.data.title}`;
+
+  const { data: retryExam, error: examInsertError } = await admin
+    .from("exams")
+    .insert({
+      program_id: examResult.data.program_id,
+      slug: retrySlug,
+      title: cleanTitle,
+      description: `Targeted practice set from incorrect answers in ${examResult.data.title}.`,
+      mode: "chapter_wise",
+      duration_minutes: durationMinutes,
+      total_questions: selectedQuestions.length,
+      positive_marks: examResult.data.positive_marks,
+      negative_marks: examResult.data.negative_marks,
+      publication_status: "published",
+      instructions:
+        examResult.data.instructions ??
+        "Focused retry of questions answered incorrectly in your previous attempt.",
+      is_custom_retry: true,
+      owner_student_id: params.studentId,
+      created_by: params.studentId,
+    })
+    .select("id")
+    .single();
+
+  if (examInsertError || !retryExam) {
+    return {
+      ok: false,
+      code: "DATABASE_ERROR",
+      message: "Unable to create retry examination set.",
+    };
+  }
+
+  const { error: eqInsertError } = await admin.from("exam_questions").insert(
+    selectedQuestions.map((eq, index) => ({
+      exam_id: retryExam.id,
+      question_id: eq.question_id,
+      question_order: index + 1,
+      section_label: eq.section_label,
+      positive_marks_override: eq.positive_marks_override,
+      negative_marks_override: eq.negative_marks_override,
+    }))
+  );
+
+  if (eqInsertError) {
+    await admin.from("exams").delete().eq("id", retryExam.id);
+    return {
+      ok: false,
+      code: "DATABASE_ERROR",
+      message: "Unable to link questions to retry examination.",
+    };
+  }
+
+  const nowMs = Date.now();
+  const startedAtIso = new Date(nowMs).toISOString();
+  const expiresAtIso = new Date(
+    nowMs + durationMinutes * 60 * 1000
+  ).toISOString();
+
+  const { data: newAttempt, error: attemptInsertError } = await admin
+    .from("attempts")
+    .insert({
+      exam_id: retryExam.id,
+      student_id: params.studentId,
+      status: "in_progress",
+      started_at: startedAtIso,
+      expires_at: expiresAtIso,
+      total_questions: selectedQuestions.length,
+      last_question_index: 0,
+      parent_attempt_id: attempt.id,
+    })
+    .select("id")
+    .single();
+
+  if (attemptInsertError || !newAttempt) {
+    await admin.from("exams").delete().eq("id", retryExam.id);
+    return {
+      ok: false,
+      code: "DATABASE_ERROR",
+      message: "Unable to start retry examination attempt.",
+    };
+  }
+
+  await admin.from("responses").insert(
+    selectedQuestions.map((eq, idx) => ({
+      attempt_id: newAttempt.id,
+      question_id: eq.question_id,
+      visit_status: idx === 0 ? ("not_answered" as const) : ("not_visited" as const),
+      is_marked_for_review: false,
+    }))
+  );
+
+  return {
+    ok: true,
+    data: { attemptId: newAttempt.id },
   };
 }
 

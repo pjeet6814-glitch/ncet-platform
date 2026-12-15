@@ -1,6 +1,7 @@
 const PROTECTED_PREFIXES = [
   "/dashboard",
   "/practice",
+  "/bookmarks",
   "/exam",
   "/results",
   "/admin",

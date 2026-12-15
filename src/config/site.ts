@@ -30,6 +30,7 @@ export const siteConfig = {
     account: [
       { label: "Student Sign In", href: "/login" },
       { label: "Student Registration", href: "/register" },
+      { label: "My Bookmarks", href: "/bookmarks" },
     ] satisfies NavItem[],
   },
 } as const;

@@ -9,6 +9,8 @@ export interface StudentAttemptSummary {
   examTitle: string;
   status: "in_progress" | "submitted" | "auto_submitted" | "expired";
   startedAt: string;
+  expiresAt: string;
+  isUnexpiredActive: boolean;
   submittedAt: string | null;
   score: number | null;
   maxScore: number | null;
@@ -32,6 +34,7 @@ export interface DashboardData {
     mode: string;
     durationMinutes: number;
     totalQuestions: number;
+    activeAttemptId: string | null;
   }>;
   attempts: StudentAttemptSummary[];
   gradedCount: number;
@@ -79,7 +82,7 @@ export async function loadStudentDashboardData(
     supabase
       .from("attempts")
       .select(
-        "id, exam_id, status, started_at, submitted_at, score, max_score, correct_count, incorrect_count, total_questions, graded_at"
+        "id, exam_id, status, started_at, expires_at, submitted_at, score, max_score, correct_count, incorrect_count, total_questions, graded_at"
       )
       .eq("student_id", studentId)
       .order("created_at", { ascending: false })
@@ -110,20 +113,32 @@ export async function loadStudentDashboardData(
     (attemptExams ?? []).map((exam) => [exam.id, exam.title])
   );
 
+  const nowMs = Date.now();
+  const activeAttemptByExamId = new Map<string, string>();
+
   const attempts: StudentAttemptSummary[] = (attemptsResult.data ?? []).map(
-    (row) => ({
-      id: row.id,
-      examId: row.exam_id,
-      examTitle: examTitleMap.get(row.exam_id) ?? "Examination",
-      status: row.status,
-      startedAt: row.started_at,
-      submittedAt: row.submitted_at,
-      score: row.score !== null ? Number(row.score) : null,
-      maxScore: row.max_score !== null ? Number(row.max_score) : null,
-      correctCount: row.correct_count,
-      incorrectCount: row.incorrect_count,
-      totalQuestions: row.total_questions,
-    })
+    (row) => {
+      const isUnexpiredActive =
+        row.status === "in_progress" && Date.parse(row.expires_at) > nowMs;
+      if (isUnexpiredActive && !activeAttemptByExamId.has(row.exam_id)) {
+        activeAttemptByExamId.set(row.exam_id, row.id);
+      }
+      return {
+        id: row.id,
+        examId: row.exam_id,
+        examTitle: examTitleMap.get(row.exam_id) ?? "Examination",
+        status: row.status,
+        startedAt: row.started_at,
+        expiresAt: row.expires_at,
+        isUnexpiredActive,
+        submittedAt: row.submitted_at,
+        score: row.score !== null ? Number(row.score) : null,
+        maxScore: row.max_score !== null ? Number(row.max_score) : null,
+        correctCount: row.correct_count,
+        incorrectCount: row.incorrect_count,
+        totalQuestions: row.total_questions,
+      };
+    }
   );
 
   const gradedPercentages = (attemptsResult.data ?? [])
@@ -225,6 +240,7 @@ export async function loadStudentDashboardData(
       mode: exam.mode,
       durationMinutes: exam.duration_minutes,
       totalQuestions: exam.total_questions,
+      activeAttemptId: activeAttemptByExamId.get(exam.id) ?? null,
     })),
     attempts,
     gradedCount: gradedPercentages.length,

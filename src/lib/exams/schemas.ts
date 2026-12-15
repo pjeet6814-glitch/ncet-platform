@@ -15,7 +15,8 @@ export const saveResponseSchema = z.object({
   selectedOption: answerOptionSchema.nullable(),
   isMarkedForReview: z.boolean(),
   visited: z.boolean().default(true),
+  lastQuestionIndex: z.number().int().min(0).optional(),
+  timeSpentSecondsDelta: z.number().int().min(0).max(3600).default(0),
 });
 
 export type SaveResponsePayload = z.infer<typeof saveResponseSchema>;
-

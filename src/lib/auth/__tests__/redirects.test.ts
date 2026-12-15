@@ -6,9 +6,10 @@ import {
 } from "@/lib/auth/redirects";
 
 describe("isProtectedRoutePath", () => {
-  it("matches student, practice, exam, results, and admin routes", () => {
+  it("matches student, practice, bookmarks, exam, results, and admin routes", () => {
     expect(isProtectedRoutePath("/dashboard")).toBe(true);
     expect(isProtectedRoutePath("/practice")).toBe(true);
+    expect(isProtectedRoutePath("/bookmarks")).toBe(true);
     expect(isProtectedRoutePath("/exam/abc-123")).toBe(true);
     expect(isProtectedRoutePath("/results/abc-123")).toBe(true);
     expect(isProtectedRoutePath("/admin")).toBe(true);

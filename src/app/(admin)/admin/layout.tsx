@@ -16,6 +16,8 @@ const adminNavItems = [
   { label: "Overview", href: "/admin" },
   { label: "Exams", href: "/admin/exams" },
   { label: "Questions", href: "/admin/questions" },
+  { label: "Question Stats", href: "/admin/question-stats" },
+  { label: "Reports", href: "/admin/reports" },
   { label: "Subjects", href: "/admin/subjects" },
   { label: "Students", href: "/admin/students" },
 ];

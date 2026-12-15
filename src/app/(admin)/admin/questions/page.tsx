@@ -17,6 +17,7 @@ import { Container } from "@/components/layout/container";
 import { StatusNotice } from "@/components/ui/status-notice";
 import { CreateQuestionForm } from "@/components/admin/question-form";
 import { BulkImportQuestionsForm } from "@/components/admin/bulk-import-form";
+import { BulkSpreadsheetUpload } from "@/components/admin/bulk-spreadsheet-upload";
 
 export const metadata: Metadata = {
   title: "Manage Question Bank",
@@ -84,6 +85,20 @@ async function AdminQuestionsContent({
         </CardHeader>
         <CardContent>
           <CreateQuestionForm subjects={data.subjects} topics={data.topics} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Bulk Upload Questions (CSV / XLSX)</CardTitle>
+          <CardDescription>
+            Download a spreadsheet template, upload .csv or .xlsx question sets,
+            preview validation checks and fix or skip rows inline before
+            creating Draft items.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <BulkSpreadsheetUpload />
         </CardContent>
       </Card>
 

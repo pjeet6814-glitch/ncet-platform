@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, FolderOpen } from "lucide-react";
+import { getCurrentSession } from "@/lib/auth/session";
 import { getPublishedExams } from "@/lib/exams/catalogue";
 import { MockTestsCatalogueClient } from "@/components/mock-tests/mock-tests-catalogue-client";
 import { Button } from "@/components/ui/button";
@@ -26,10 +27,14 @@ async function MockTestsCatalogue({
 }: {
   searchParams: Promise<{ mode?: string; q?: string; subject?: string }>;
 }) {
-  const resolved = await searchParams;
+  const [resolved, session] = await Promise.all([
+    searchParams,
+    getCurrentSession(),
+  ]);
   const activeMode = resolved.mode ?? "";
   const { configured, exams, error } = await getPublishedExams({
     mode: activeMode || undefined,
+    userId: session.user?.id,
   });
 
   return (

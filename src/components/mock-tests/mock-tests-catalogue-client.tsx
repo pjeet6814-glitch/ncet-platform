@@ -167,6 +167,9 @@ export function MockTestsCatalogueClient({
                     {exam.subjectName ? (
                       <Badge variant="outline">{exam.subjectName}</Badge>
                     ) : null}
+                    {exam.activeAttemptId ? (
+                      <Badge variant="primary">In Progress</Badge>
+                    ) : null}
                   </div>
                   <CardTitle className="mt-2">{exam.title}</CardTitle>
                   {exam.description ? (
@@ -191,14 +194,23 @@ export function MockTestsCatalogueClient({
               </div>
               <CardFooter className="justify-between bg-surface/60">
                 <span className="text-xs font-medium text-subtle-foreground">
-                  Free access
+                  {exam.activeAttemptId ? "Active session" : "Free access"}
                 </span>
-                <Button variant="primary" size="sm" asChild>
-                  <Link href={`/mock-tests/${exam.id}`}>
-                    View &amp; Start
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </Button>
+                {exam.activeAttemptId ? (
+                  <Button variant="primary" size="sm" asChild className="min-h-11">
+                    <Link href={`/exam/${exam.activeAttemptId}`}>
+                      Resume Test
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button variant="primary" size="sm" asChild className="min-h-11">
+                    <Link href={`/mock-tests/${exam.id}`}>
+                      View &amp; Start
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                )}
               </CardFooter>
             </Card>
           ))}

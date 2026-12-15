@@ -2,6 +2,7 @@ import "server-only";
 import { io } from "next/cache";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { buildQuestionStatsRows } from "@/lib/admin/stats";
 
 /**
  * Verifies an active administrator session for Server Actions without redirecting.
@@ -251,6 +252,68 @@ export async function loadAdminExamsData() {
       examsRes.error?.message ??
       programsRes.error?.message ??
       examQuestionsRes.error?.message ??
+      null,
+  };
+}
+
+export async function loadAdminQuestionStats() {
+  await io();
+  const admin = createAdminSupabaseClient();
+  if (!admin) return null;
+
+  const [questionsRes, subjectsRes, topicsRes, finalizedAttemptsRes, reportsRes] =
+    await Promise.all([
+      admin
+        .from("questions")
+        .select(
+          "id, question_text, subject_id, topic_id, verification_status, publication_status"
+        )
+        .order("created_at", { ascending: false })
+        .range(0, 1999),
+      admin.from("subjects").select("id, name"),
+      admin.from("topics").select("id, name"),
+      admin
+        .from("attempts")
+        .select("id")
+        .in("status", ["submitted", "auto_submitted", "expired"]),
+      admin.from("question_reports").select("question_id, status"),
+    ]);
+
+  const attemptIds = (finalizedAttemptsRes.data ?? []).map((a) => a.id);
+  const responses: Array<{
+    question_id: string;
+    selected_option: string | null;
+    is_correct: boolean | null;
+    time_spent_seconds: number | null;
+  }> = [];
+
+  if (attemptIds.length > 0) {
+    for (let i = 0; i < attemptIds.length; i += 200) {
+      const slice = attemptIds.slice(i, i + 200);
+      const { data: respSlice } = await admin
+        .from("responses")
+        .select("question_id, selected_option, is_correct, time_spent_seconds")
+        .in("attempt_id", slice);
+      if (respSlice) {
+        responses.push(...respSlice);
+      }
+    }
+  }
+
+  const rows = buildQuestionStatsRows({
+    questions: questionsRes.data ?? [],
+    subjects: subjectsRes.data ?? [],
+    topics: topicsRes.data ?? [],
+    responses,
+    reports: reportsRes.data ?? [],
+  });
+
+  return {
+    rows,
+    error:
+      questionsRes.error?.message ??
+      subjectsRes.error?.message ??
+      reportsRes.error?.message ??
       null,
   };
 }

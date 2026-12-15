@@ -10,6 +10,8 @@ export type ExamMode = "full_length" | "subject_wise" | "chapter_wise";
 
 export type QuestionType = "mcq_single";
 
+export type AnswerOption = "A" | "B" | "C" | "D";
+
 export type DifficultyLevel = "easy" | "medium" | "hard";
 
 export type VerificationStatus = "draft" | "verified" | "approved";

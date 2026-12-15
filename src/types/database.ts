@@ -161,6 +161,9 @@ export interface Database {
           positive_marks: number;
           negative_marks: number;
           instructions: Json;
+          section_configs: Json;
+          is_custom_retry: boolean;
+          owner_student_id: string | null;
           publication_status: "unpublished" | "published" | "archived";
           starts_at: string | null;
           ends_at: string | null;
@@ -182,6 +185,9 @@ export interface Database {
           positive_marks?: number;
           negative_marks?: number;
           instructions?: Json;
+          section_configs?: Json;
+          is_custom_retry?: boolean;
+          owner_student_id?: string | null;
           publication_status?: "unpublished" | "published" | "archived";
           starts_at?: string | null;
           ends_at?: string | null;
@@ -203,6 +209,9 @@ export interface Database {
           positive_marks?: number;
           negative_marks?: number;
           instructions?: Json;
+          section_configs?: Json;
+          is_custom_retry?: boolean;
+          owner_student_id?: string | null;
           publication_status?: "unpublished" | "published" | "archived";
           starts_at?: string | null;
           ends_at?: string | null;
@@ -218,12 +227,17 @@ export interface Database {
           subject_id: string;
           topic_id: string | null;
           question_text: string;
+          question_text_hi: string | null;
           question_image_url: string | null;
           question_type: "mcq_single";
           option_a: string;
           option_b: string;
           option_c: string;
           option_d: string;
+          option_a_hi: string | null;
+          option_b_hi: string | null;
+          option_c_hi: string | null;
+          option_d_hi: string | null;
           correct_option: "A" | "B" | "C" | "D";
           explanation: string;
           difficulty: "easy" | "medium" | "hard";
@@ -243,12 +257,17 @@ export interface Database {
           subject_id: string;
           topic_id?: string | null;
           question_text: string;
+          question_text_hi?: string | null;
           question_image_url?: string | null;
           question_type?: "mcq_single";
           option_a: string;
           option_b: string;
           option_c: string;
           option_d: string;
+          option_a_hi?: string | null;
+          option_b_hi?: string | null;
+          option_c_hi?: string | null;
+          option_d_hi?: string | null;
           correct_option: "A" | "B" | "C" | "D";
           explanation?: string;
           difficulty?: "easy" | "medium" | "hard";
@@ -268,12 +287,17 @@ export interface Database {
           subject_id?: string;
           topic_id?: string | null;
           question_text?: string;
+          question_text_hi?: string | null;
           question_image_url?: string | null;
           question_type?: "mcq_single";
           option_a?: string;
           option_b?: string;
           option_c?: string;
           option_d?: string;
+          option_a_hi?: string | null;
+          option_b_hi?: string | null;
+          option_c_hi?: string | null;
+          option_d_hi?: string | null;
           correct_option?: "A" | "B" | "C" | "D";
           explanation?: string;
           difficulty?: "easy" | "medium" | "hard";
@@ -341,6 +365,10 @@ export interface Database {
           incorrect_count: number;
           unanswered_count: number;
           total_questions: number;
+          last_question_index: number;
+          section_timers: Json;
+          result_snapshot: Json | null;
+          parent_attempt_id: string | null;
           graded_at: string | null;
           created_at: string;
           updated_at: string;
@@ -359,6 +387,10 @@ export interface Database {
           incorrect_count?: number;
           unanswered_count?: number;
           total_questions?: number;
+          last_question_index?: number;
+          section_timers?: Json;
+          result_snapshot?: Json | null;
+          parent_attempt_id?: string | null;
           graded_at?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -377,6 +409,10 @@ export interface Database {
           incorrect_count?: number;
           unanswered_count?: number;
           total_questions?: number;
+          last_question_index?: number;
+          section_timers?: Json;
+          result_snapshot?: Json | null;
+          parent_attempt_id?: string | null;
           graded_at?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -396,6 +432,7 @@ export interface Database {
             | "marked_for_review"
             | "answered_and_marked_for_review";
           is_marked_for_review: boolean;
+          time_spent_seconds: number;
           is_correct: boolean | null;
           marks_awarded: number | null;
           answered_at: string | null;
@@ -414,6 +451,7 @@ export interface Database {
             | "marked_for_review"
             | "answered_and_marked_for_review";
           is_marked_for_review?: boolean;
+          time_spent_seconds?: number;
           is_correct?: boolean | null;
           marks_awarded?: number | null;
           answered_at?: string | null;
@@ -432,6 +470,7 @@ export interface Database {
             | "marked_for_review"
             | "answered_and_marked_for_review";
           is_marked_for_review?: boolean;
+          time_spent_seconds?: number;
           is_correct?: boolean | null;
           marks_awarded?: number | null;
           answered_at?: string | null;
@@ -476,6 +515,93 @@ export interface Database {
         };
         Relationships: [];
       };
+      question_bookmarks: {
+        Row: {
+          id: string;
+          student_id: string;
+          question_id: string;
+          note: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          student_id: string;
+          question_id: string;
+          note?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          student_id?: string;
+          question_id?: string;
+          note?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      question_reports: {
+        Row: {
+          id: string;
+          question_id: string;
+          attempt_id: string | null;
+          student_id: string;
+          reason:
+            | "wrong_answer_key"
+            | "wrong_question"
+            | "unclear"
+            | "typo"
+            | "other";
+          details: string;
+          status: "open" | "resolved";
+          admin_notes: string;
+          resolved_by: string | null;
+          resolved_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          question_id: string;
+          attempt_id?: string | null;
+          student_id: string;
+          reason:
+            | "wrong_answer_key"
+            | "wrong_question"
+            | "unclear"
+            | "typo"
+            | "other";
+          details?: string;
+          status?: "open" | "resolved";
+          admin_notes?: string;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          question_id?: string;
+          attempt_id?: string | null;
+          student_id?: string;
+          reason?:
+            | "wrong_answer_key"
+            | "wrong_question"
+            | "unclear"
+            | "typo"
+            | "other";
+          details?: string;
+          status?: "open" | "resolved";
+          admin_notes?: string;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -495,4 +621,8 @@ export type SubjectRow = Database["public"]["Tables"]["subjects"]["Row"];
 export type TopicRow = Database["public"]["Tables"]["topics"]["Row"];
 export type AttemptRow = Database["public"]["Tables"]["attempts"]["Row"];
 export type AnnouncementRow = Database["public"]["Tables"]["announcements"]["Row"];
+export type QuestionBookmarkRow =
+  Database["public"]["Tables"]["question_bookmarks"]["Row"];
+export type QuestionReportRow =
+  Database["public"]["Tables"]["question_reports"]["Row"];
 

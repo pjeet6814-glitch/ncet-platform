@@ -21,6 +21,7 @@ export interface PublicExamSummary {
   subjectName: string | null;
   startsAt: string | null;
   endsAt: string | null;
+  activeAttemptId?: string | null;
 }
 
 export interface PublicExamDetail extends PublicExamSummary {
@@ -42,6 +43,7 @@ function parseInstructions(raw: ExamRow["instructions"]): string[] {
 export async function getPublishedExams(filters?: {
   mode?: string;
   programCode?: string;
+  userId?: string | null;
 }): Promise<{
   configured: boolean;
   exams: PublicExamSummary[];
@@ -69,11 +71,20 @@ export async function getPublishedExams(filters?: {
     query = query.eq("mode", filters.mode);
   }
 
-  const [examsResult, programsResult, subjectsResult] = await Promise.all([
-    query,
-    supabase.from("exam_programs").select("id, code, name"),
-    supabase.from("subjects").select("id, name"),
-  ]);
+  const [examsResult, programsResult, subjectsResult, activeAttemptsResult] =
+    await Promise.all([
+      query,
+      supabase.from("exam_programs").select("id, code, name"),
+      supabase.from("subjects").select("id, name"),
+      filters?.userId
+        ? supabase
+            .from("attempts")
+            .select("id, exam_id, expires_at")
+            .eq("student_id", filters.userId)
+            .eq("status", "in_progress")
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
+    ]);
 
   if (examsResult.error) {
     return {
@@ -89,6 +100,13 @@ export async function getPublishedExams(filters?: {
   const subjectMap = new Map(
     (subjectsResult.data ?? []).map((subject) => [subject.id, subject.name])
   );
+  const nowMs = Date.now();
+  const activeAttemptByExamId = new Map<string, string>();
+  for (const a of activeAttemptsResult.data ?? []) {
+    if (!activeAttemptByExamId.has(a.exam_id) && Date.parse(a.expires_at) > nowMs) {
+      activeAttemptByExamId.set(a.exam_id, a.id);
+    }
+  }
 
   const exams: PublicExamSummary[] = (examsResult.data ?? [])
     .map((row) => {
@@ -108,6 +126,7 @@ export async function getPublishedExams(filters?: {
         subjectName: row.subject_id ? subjectMap.get(row.subject_id) ?? null : null,
         startsAt: row.starts_at,
         endsAt: row.ends_at,
+        activeAttemptId: activeAttemptByExamId.get(row.id) ?? null,
       };
     })
     .filter((exam) =>

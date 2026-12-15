@@ -176,6 +176,44 @@ test.describe("Authorization and API security boundaries", () => {
       },
     });
     expect(unauthPracticeCheck.status()).toBe(401);
+
+    const unauthSync = await request.get(
+      "/api/attempts/11111111-1111-4111-8111-111111111111/sync"
+    );
+    expect(unauthSync.status()).toBe(401);
+
+    const unauthRetry = await request.post(
+      "/api/attempts/11111111-1111-4111-8111-111111111111/retry-incorrect"
+    );
+    expect(unauthRetry.status()).toBe(401);
+
+    const unauthBookmarks = await request.get("/api/bookmarks");
+    expect(unauthBookmarks.status()).toBe(401);
+
+    const unauthReports = await request.post("/api/reports", {
+      data: {
+        questionId: "11111111-1111-4111-8111-111111111111",
+        reason: "typo",
+      },
+    });
+    expect(unauthReports.status()).toBe(401);
+
+    const unauthBulkTemplate = await request.get(
+      "/api/admin/questions/template?format=csv"
+    );
+    expect(unauthBulkTemplate.status()).toBe(403);
+
+    const unauthBulkPreview = await request.post(
+      "/api/admin/questions/bulk-preview",
+      { data: { rows: [] } }
+    );
+    expect([401, 403]).toContain(unauthBulkPreview.status());
+
+    const unauthBulkImport = await request.post(
+      "/api/admin/questions/bulk-import",
+      { data: { rows: [] } }
+    );
+    expect([401, 403]).toContain(unauthBulkImport.status());
   });
 });
 

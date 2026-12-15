@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   BarChart3,
+  Bookmark,
   BookOpen,
   ClipboardList,
   Megaphone,
@@ -78,7 +79,13 @@ async function DashboardContent() {
               </Link>
             </Button>
           ) : null}
-          <Button variant="outline" asChild>
+          <Button variant="outline" asChild className="min-h-11">
+            <Link href="/bookmarks">
+              <Bookmark className="h-4 w-4" aria-hidden="true" />
+              My Bookmarks
+            </Link>
+          </Button>
+          <Button variant="outline" asChild className="min-h-11">
             <Link href="/practice">
               <BookOpen className="h-4 w-4" aria-hidden="true" />
               Practice by Topic
@@ -184,7 +191,7 @@ async function DashboardContent() {
               <ul className="divide-y divide-border">
                 {dashboard.attempts.map((attempt) => {
                   const destination =
-                    attempt.status === "in_progress"
+                    attempt.isUnexpiredActive
                       ? `/exam/${attempt.id}`
                       : `/results/${attempt.id}`;
                   return (
@@ -197,7 +204,12 @@ async function DashboardContent() {
                           {attempt.examTitle}
                         </p>
                         <p className="text-xs text-subtle-foreground">
-                          {attempt.status} ·{" "}
+                          {attempt.isUnexpiredActive
+                            ? "in_progress"
+                            : attempt.status === "in_progress"
+                              ? "expired"
+                              : attempt.status}{" "}
+                          ·{" "}
                           {new Date(attempt.startedAt).toLocaleDateString("en-IN")}
                         </p>
                       </div>
@@ -205,12 +217,19 @@ async function DashboardContent() {
                         <span className="font-mono text-xs font-semibold text-foreground">
                           {attempt.score !== null && attempt.maxScore !== null
                             ? `${attempt.score} / ${attempt.maxScore}`
-                            : "In Progress"}
+                            : attempt.isUnexpiredActive
+                              ? "In Progress"
+                              : "Auto-Submit Pending"}
                         </span>
-                        <Button variant="outline" size="sm" asChild>
+                        <Button
+                          variant={attempt.isUnexpiredActive ? "primary" : "outline"}
+                          size="sm"
+                          asChild
+                          className="min-h-11"
+                        >
                           <Link href={destination}>
-                            {attempt.status === "in_progress"
-                              ? "Resume"
+                            {attempt.isUnexpiredActive
+                              ? "Resume Test"
                               : "Review"}
                           </Link>
                         </Button>
@@ -303,8 +322,21 @@ async function DashboardContent() {
                         mins
                       </p>
                     </div>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/mock-tests/${exam.id}`}>Open</Link>
+                    <Button
+                      variant={exam.activeAttemptId ? "primary" : "outline"}
+                      size="sm"
+                      asChild
+                      className="min-h-11"
+                    >
+                      <Link
+                        href={
+                          exam.activeAttemptId
+                            ? `/exam/${exam.activeAttemptId}`
+                            : `/mock-tests/${exam.id}`
+                        }
+                      >
+                        {exam.activeAttemptId ? "Resume Test" : "Open"}
+                      </Link>
                     </Button>
                   </li>
                 ))}
