@@ -44,9 +44,99 @@ export interface PracticePageData {
 const QUESTION_BATCH_SIZE = 1000;
 
 /**
+ * Fetches stripped, published questions for a chosen subject and topic (or "all").
+ * Never selects correct_option or explanation.
+ */
+export async function loadPracticeQuestionsForSelection(selection: {
+  subjectId: string;
+  topicId: string;
+  difficulty?: string;
+}): Promise<{ questions: PracticeQuestionItem[]; error: string | null }> {
+  const admin = createAdminSupabaseClient();
+  if (!admin) {
+    return { questions: [], error: "Supabase service client is not configured." };
+  }
+
+  const [{ data: subject, error: subjErr }, { data: topicRows, error: topErr }] =
+    await Promise.all([
+      admin
+        .from("subjects")
+        .select("id, name, section_category")
+        .eq("id", selection.subjectId)
+        .eq("is_active", true)
+        .maybeSingle(),
+      admin
+        .from("topics")
+        .select("id, name")
+        .eq("subject_id", selection.subjectId)
+        .eq("is_active", true),
+    ]);
+
+  if (subjErr || topErr) {
+    return {
+      questions: [],
+      error: subjErr?.message ?? topErr?.message ?? "Unable to load subject.",
+    };
+  }
+
+  if (!subject) {
+    return { questions: [], error: "Subject not found or inactive." };
+  }
+
+  let qQuery = admin
+    .from("questions")
+    .select(
+      "id, subject_id, topic_id, question_text, question_image_url, option_a, option_b, option_c, option_d, difficulty, source_reference"
+    )
+    .eq("verification_status", "approved")
+    .eq("publication_status", "published")
+    .eq("subject_id", selection.subjectId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+
+  if (selection.topicId !== "all") {
+    qQuery = qQuery.eq("topic_id", selection.topicId);
+  }
+
+  const { data: qRows, error: qError } = await qQuery;
+  if (qError) {
+    return {
+      questions: [],
+      error: "Unable to load practice questions for this selection.",
+    };
+  }
+
+  const topicMap = new Map((topicRows ?? []).map((t) => [t.id, t.name]));
+
+  const normalized: PracticeQuestionItem[] = (qRows ?? []).map((row) => ({
+    id: row.id,
+    subjectId: subject.id,
+    subjectName: subject.name,
+    sectionCategory: subject.section_category,
+    topicId: row.topic_id,
+    topicName: row.topic_id ? topicMap.get(row.topic_id) ?? null : null,
+    questionText: row.question_text,
+    questionImageUrl: row.question_image_url,
+    optionA: row.option_a,
+    optionB: row.option_b,
+    optionC: row.option_c,
+    optionD: row.option_d,
+    difficulty: row.difficulty,
+    sourceReference: row.source_reference,
+  }));
+
+  return {
+    questions: filterPracticeQuestions(normalized, {
+      difficulty: selection.difficulty,
+    }),
+    error: null,
+  };
+}
+
+/**
  * Loads live published counts across categories, subjects, and topics,
- * and loads stripped question items (without correct_option or explanation)
- * when a subject and topic (or "all") are selected for one-by-one practice.
+ * and loads stripped question items when a subject and topic (or "all") are
+ * pre-selected in URL search parameters.
  */
 export async function loadPracticeBankData(
   filters: PracticeFilterInput
@@ -95,7 +185,6 @@ export async function loadPracticeBankData(
     };
   }
 
-  // Fetch only (subject_id, topic_id) in 1,000-row batches to compute accurate taxonomy counts
   const countRows: Array<{ subject_id: string; topic_id: string | null }> = [];
   let offset = 0;
   while (true) {
@@ -177,7 +266,6 @@ export async function loadPracticeBankData(
     questionCount: topicCounts.get(t.id) ?? 0,
   }));
 
-  // Only load question payloads once a subject and topic (or "all") are selected
   const selectedSubjectId = filters.subjectId?.trim() || "";
   const selectedTopicId = filters.topicId?.trim() || "";
 
@@ -193,58 +281,10 @@ export async function loadPracticeBankData(
     };
   }
 
-  let qQuery = admin
-    .from("questions")
-    .select(
-      "id, subject_id, topic_id, question_text, question_image_url, option_a, option_b, option_c, option_d, difficulty, source_reference"
-    )
-    .eq("verification_status", "approved")
-    .eq("publication_status", "published")
-    .eq("subject_id", selectedSubjectId)
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true });
-
-  if (selectedTopicId !== "all") {
-    qQuery = qQuery.eq("topic_id", selectedTopicId);
-  }
-
-  const { data: qRows, error: qError } = await qQuery;
-  if (qError) {
-    return {
-      configured: true,
-      totalPublishedCount,
-      categories,
-      subjects,
-      topics,
-      questions: [],
-      error: "Unable to load practice questions for this selection.",
-    };
-  }
-
-  const selectedSubject = subjectMap.get(selectedSubjectId)!;
-  const normalized: PracticeQuestionItem[] = (qRows ?? []).map((row) => {
-    const topic = row.topic_id ? topicMap.get(row.topic_id) ?? null : null;
-    return {
-      id: row.id,
-      subjectId: selectedSubject.id,
-      subjectName: selectedSubject.name,
-      sectionCategory: selectedSubject.section_category,
-      topicId: topic?.id ?? null,
-      topicName: topic?.name ?? null,
-      questionText: row.question_text,
-      questionImageUrl: row.question_image_url,
-      optionA: row.option_a,
-      optionB: row.option_b,
-      optionC: row.option_c,
-      optionD: row.option_d,
-      difficulty: row.difficulty,
-      sourceReference: row.source_reference,
-    };
-  });
-
-  const filteredQuestions = filterPracticeQuestions(normalized, {
+  const { questions, error: qError } = await loadPracticeQuestionsForSelection({
+    subjectId: selectedSubjectId,
+    topicId: selectedTopicId,
     difficulty: filters.difficulty,
-    query: filters.query,
   });
 
   return {
@@ -253,7 +293,7 @@ export async function loadPracticeBankData(
     categories,
     subjects,
     topics,
-    questions: filteredQuestions,
-    error: null,
+    questions,
+    error: qError,
   };
 }

@@ -86,7 +86,6 @@ async function PracticeContent({
         <StatusNotice title="Unable to Load Questions" description={data.error} />
       ) : (
         <PracticeWorkspaceClient
-          key={`${activeSelection.subjectId}:${activeSelection.topicId}:${activeSelection.difficulty}`}
           totalPublishedCount={data.totalPublishedCount}
           categories={data.categories}
           subjects={data.subjects}

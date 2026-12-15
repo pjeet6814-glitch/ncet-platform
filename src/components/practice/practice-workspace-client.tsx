@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +10,7 @@ import {
   ChevronRight,
   Eye,
   Layers,
+  Loader2,
   RotateCcw,
   Search,
   X,
@@ -69,27 +69,53 @@ interface PracticeWorkspaceClientProps {
 
 const OPTION_KEYS: OptionKey[] = ["A", "B", "C", "D"];
 
+function syncUrlParams(paramsObj: Record<string, string>) {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(paramsObj)) {
+    if (v) params.set(k, v);
+  }
+  const qs = params.toString();
+  const nextUrl = qs ? `/practice?${qs}` : "/practice";
+  window.history.replaceState(null, "", nextUrl);
+}
+
 export function PracticeWorkspaceClient({
   totalPublishedCount,
   categories,
   subjects,
   topics,
-  questions,
+  questions: initialQuestions,
   activeSelection,
 }: PracticeWorkspaceClientProps) {
-  const router = useRouter();
   const [subjectSearch, setSubjectSearch] = useState("");
   const [selectedCategoryTab, setSelectedCategoryTab] = useState(
     activeSelection.category
   );
+  const [selectedSubjectId, setSelectedSubjectId] = useState(
+    activeSelection.subjectId
+  );
+  const [selectedTopicId, setSelectedTopicId] = useState(
+    activeSelection.topicId
+  );
+  const [selectedDifficulty, setSelectedDifficulty] = useState(
+    activeSelection.difficulty
+  );
+
+  const [questions, setQuestions] =
+    useState<PracticeQuestionItem[]>(initialQuestions);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [attemptState, setAttemptState] = useState<
     Record<string, QuestionAttemptState>
   >({});
 
+  const activeRequestId = useRef(0);
+
   const selectedSubject = useMemo(
-    () => subjects.find((s) => s.id === activeSelection.subjectId) ?? null,
-    [subjects, activeSelection.subjectId]
+    () => subjects.find((s) => s.id === selectedSubjectId) ?? null,
+    [subjects, selectedSubjectId]
   );
 
   const subjectTopics = useMemo(
@@ -101,14 +127,14 @@ export function PracticeWorkspaceClient({
   );
 
   const selectedTopic = useMemo(() => {
-    if (!activeSelection.topicId || activeSelection.topicId === "all") {
+    if (!selectedTopicId || selectedTopicId === "all") {
       return null;
     }
-    return subjectTopics.find((t) => t.id === activeSelection.topicId) ?? null;
-  }, [subjectTopics, activeSelection.topicId]);
+    return subjectTopics.find((t) => t.id === selectedTopicId) ?? null;
+  }, [subjectTopics, selectedTopicId]);
 
-  const isStep3 = Boolean(selectedSubject && activeSelection.topicId);
-  const isStep2 = Boolean(selectedSubject && !activeSelection.topicId);
+  const isStep3 = Boolean(selectedSubject && selectedTopicId);
+  const isStep2 = Boolean(selectedSubject && !selectedTopicId);
 
   const filteredSubjects = useMemo(() => {
     const tokens = subjectSearch
@@ -128,13 +154,73 @@ export function PracticeWorkspaceClient({
     });
   }, [subjects, selectedCategoryTab, subjectSearch]);
 
-  function pushParams(paramsObj: Record<string, string>) {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(paramsObj)) {
-      if (v) params.set(k, v);
+  function goToSubjectsStep() {
+    activeRequestId.current++;
+    setSelectedSubjectId("");
+    setSelectedTopicId("");
+    setSelectedDifficulty("");
+    setQuestions([]);
+    setLoadError(null);
+    setLoadingQuestions(false);
+    setCurrentIndex(0);
+    syncUrlParams({ category: selectedCategoryTab });
+  }
+
+  function goToTopicsStep(subjectId: string) {
+    activeRequestId.current++;
+    setSelectedSubjectId(subjectId);
+    setSelectedTopicId("");
+    setSelectedDifficulty("");
+    setQuestions([]);
+    setLoadError(null);
+    setLoadingQuestions(false);
+    setCurrentIndex(0);
+    syncUrlParams({ subjectId });
+  }
+
+  async function startTopicPractice(
+    subjectId: string,
+    topicId: string,
+    difficulty = ""
+  ) {
+    const reqId = ++activeRequestId.current;
+    setSelectedSubjectId(subjectId);
+    setSelectedTopicId(topicId);
+    setSelectedDifficulty(difficulty);
+    setCurrentIndex(0);
+    setLoadError(null);
+    setLoadingQuestions(true);
+    syncUrlParams({ subjectId, topicId, difficulty });
+
+    try {
+      const qs = new URLSearchParams({ subjectId, topicId });
+      if (difficulty) qs.set("difficulty", difficulty);
+
+      const res = await fetch(`/api/practice/questions?${qs.toString()}`);
+      const data = (await res.json()) as {
+        questions?: PracticeQuestionItem[];
+        error?: string;
+      };
+
+      if (activeRequestId.current !== reqId) return;
+
+      if (!res.ok || !Array.isArray(data.questions)) {
+        setQuestions([]);
+        setLoadError(
+          data.error ?? "Unable to load questions for this topic right now."
+        );
+      } else {
+        setQuestions(data.questions);
+      }
+    } catch {
+      if (activeRequestId.current !== reqId) return;
+      setQuestions([]);
+      setLoadError("Network error while loading questions. Please try again.");
+    } finally {
+      if (activeRequestId.current === reqId) {
+        setLoadingQuestions(false);
+      }
     }
-    const qs = params.toString();
-    router.push(qs ? `/practice?${qs}` : "/practice");
   }
 
   function handleSelectOption(questionId: string, option: OptionKey) {
@@ -241,7 +327,6 @@ export function PracticeWorkspaceClient({
     });
   }
 
-  // Session progress across the currently loaded question list
   const checkedInSet = questions.filter((q) => {
     const s = attemptState[q.id];
     return s?.result?.mode === "check" && s.result.isCorrect !== null;
@@ -267,10 +352,10 @@ export function PracticeWorkspaceClient({
       >
         <button
           type="button"
-          onClick={() => pushParams({})}
+          onClick={goToSubjectsStep}
           className={`inline-flex items-center gap-1.5 font-medium ${
             !selectedSubject
-              ? "text-primary font-semibold"
+              ? "font-semibold text-primary"
               : "text-muted-foreground hover:text-primary hover:underline"
           }`}
         >
@@ -280,17 +365,20 @@ export function PracticeWorkspaceClient({
           Select Subject
         </button>
 
-        <ChevronRight className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+        <ChevronRight
+          className="h-4 w-4 text-subtle-foreground"
+          aria-hidden="true"
+        />
 
         <button
           type="button"
           disabled={!selectedSubject}
           onClick={() => {
-            if (selectedSubject) pushParams({ subjectId: selectedSubject.id });
+            if (selectedSubject) goToTopicsStep(selectedSubject.id);
           }}
           className={`inline-flex items-center gap-1.5 font-medium ${
             isStep2
-              ? "text-primary font-semibold"
+              ? "font-semibold text-primary"
               : selectedSubject
                 ? "text-muted-foreground hover:text-primary hover:underline"
                 : "cursor-not-allowed text-subtle-foreground"
@@ -302,11 +390,14 @@ export function PracticeWorkspaceClient({
           {selectedSubject ? selectedSubject.name : "Select Topic / Chapter"}
         </button>
 
-        <ChevronRight className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+        <ChevronRight
+          className="h-4 w-4 text-subtle-foreground"
+          aria-hidden="true"
+        />
 
         <span
           className={`inline-flex items-center gap-1.5 font-medium ${
-            isStep3 ? "text-primary font-semibold" : "text-subtle-foreground"
+            isStep3 ? "font-semibold text-primary" : "text-subtle-foreground"
           }`}
         >
           <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-current font-mono text-[11px]">
@@ -404,9 +495,7 @@ export function PracticeWorkspaceClient({
                   <Card
                     key={subject.id}
                     className={`flex flex-col justify-between transition-colors ${
-                      hasQuestions
-                        ? "hover:border-primary/50"
-                        : "opacity-75"
+                      hasQuestions ? "hover:border-primary/50" : "opacity-75"
                     }`}
                   >
                     <CardHeader className="pb-3">
@@ -434,7 +523,7 @@ export function PracticeWorkspaceClient({
                         size="sm"
                         className="w-full justify-between"
                         disabled={!hasQuestions}
-                        onClick={() => pushParams({ subjectId: subject.id })}
+                        onClick={() => goToTopicsStep(subject.id)}
                       >
                         <span>
                           {hasQuestions ? "Select Topics" : "Coming Soon"}
@@ -477,7 +566,7 @@ export function PracticeWorkspaceClient({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => pushParams({})}
+              onClick={goToSubjectsStep}
               className="self-start sm:self-auto"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -508,12 +597,7 @@ export function PracticeWorkspaceClient({
                   size="sm"
                   className="w-full justify-between"
                   disabled={selectedSubject.questionCount === 0}
-                  onClick={() =>
-                    pushParams({
-                      subjectId: selectedSubject.id,
-                      topicId: "all",
-                    })
-                  }
+                  onClick={() => startTopicPractice(selectedSubject.id, "all")}
                 >
                   <span>Start Practice</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -557,10 +641,7 @@ export function PracticeWorkspaceClient({
                       className="w-full justify-between"
                       disabled={!hasQuestions}
                       onClick={() =>
-                        pushParams({
-                          subjectId: selectedSubject.id,
-                          topicId: topic.id,
-                        })
+                        startTopicPractice(selectedSubject.id, topic.id)
                       }
                     >
                       <span>
@@ -591,11 +672,17 @@ export function PracticeWorkspaceClient({
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground sm:text-sm">
-                One-by-one practice mode ·{" "}
-                <strong className="font-semibold text-foreground">
-                  {questions.length}
-                </strong>{" "}
-                {questions.length === 1 ? "question" : "questions"} loaded
+                {loadingQuestions ? (
+                  "Loading questions..."
+                ) : (
+                  <>
+                    One-by-one practice mode ·{" "}
+                    <strong className="font-semibold text-foreground">
+                      {questions.length}
+                    </strong>{" "}
+                    {questions.length === 1 ? "question" : "questions"} loaded
+                  </>
+                )}
               </p>
             </div>
 
@@ -606,13 +693,14 @@ export function PracticeWorkspaceClient({
                 </label>
                 <Select
                   id="step3-difficulty"
-                  value={activeSelection.difficulty}
+                  value={selectedDifficulty}
+                  disabled={loadingQuestions}
                   onChange={(e) =>
-                    pushParams({
-                      subjectId: selectedSubject.id,
-                      topicId: activeSelection.topicId,
-                      difficulty: e.target.value,
-                    })
+                    startTopicPractice(
+                      selectedSubject.id,
+                      selectedTopicId,
+                      e.target.value
+                    )
                   }
                 >
                   <option value="">All Levels</option>
@@ -626,9 +714,7 @@ export function PracticeWorkspaceClient({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  pushParams({ subjectId: selectedSubject.id })
-                }
+                onClick={() => goToTopicsStep(selectedSubject.id)}
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Topics
@@ -636,7 +722,48 @@ export function PracticeWorkspaceClient({
             </div>
           </div>
 
-          {!currentQuestion ? (
+          {loadingQuestions ? (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface p-12 text-center">
+              <Loader2
+                className="h-6 w-6 animate-spin text-primary"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-medium text-foreground">
+                Loading {selectedTopic?.name ?? selectedSubject.name}{" "}
+                questions...
+              </p>
+            </div>
+          ) : loadError ? (
+            <div className="rounded-lg border border-red-300 bg-red-50/60 p-8 text-center dark:border-red-900 dark:bg-red-950/30">
+              <p className="text-sm font-semibold text-red-800 dark:text-red-300">
+                {loadError}
+              </p>
+              <div className="mt-4 flex justify-center gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    startTopicPractice(
+                      selectedSubject.id,
+                      selectedTopicId,
+                      selectedDifficulty
+                    )
+                  }
+                >
+                  Retry
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => goToTopicsStep(selectedSubject.id)}
+                >
+                  Back to Topics
+                </Button>
+              </div>
+            </div>
+          ) : !currentQuestion ? (
             <div className="rounded-lg border border-dashed border-border-strong bg-surface p-8 text-center sm:p-12">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-primary">
                 <BookOpen className="h-5 w-5" aria-hidden="true" />
@@ -649,16 +776,13 @@ export function PracticeWorkspaceClient({
                 {selectedSubject.name}.
               </p>
               <div className="mt-5 flex justify-center gap-2">
-                {activeSelection.difficulty ? (
+                {selectedDifficulty ? (
                   <Button
                     type="button"
                     variant="primary"
                     size="sm"
                     onClick={() =>
-                      pushParams({
-                        subjectId: selectedSubject.id,
-                        topicId: activeSelection.topicId,
-                      })
+                      startTopicPractice(selectedSubject.id, selectedTopicId, "")
                     }
                   >
                     Show All Levels
@@ -668,9 +792,7 @@ export function PracticeWorkspaceClient({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    pushParams({ subjectId: selectedSubject.id })
-                  }
+                  onClick={() => goToTopicsStep(selectedSubject.id)}
                 >
                   Choose Another Topic
                 </Button>

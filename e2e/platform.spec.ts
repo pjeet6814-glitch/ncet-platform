@@ -164,6 +164,11 @@ test.describe("Authorization and API security boundaries", () => {
     );
     expect(unauthSubmit.status()).toBe(401);
 
+    const unauthPracticeQuestions = await request.get(
+      "/api/practice/questions?subjectId=11111111-1111-4111-8111-111111111111&topicId=all"
+    );
+    expect(unauthPracticeQuestions.status()).toBe(401);
+
     const unauthPracticeCheck = await request.post("/api/practice/check", {
       data: {
         questionId: "11111111-1111-4111-8111-111111111111",
