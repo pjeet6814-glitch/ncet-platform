@@ -71,8 +71,8 @@ export function HowItWorksSection() {
               Explore the NCET Mock Test Catalogue
             </h3>
             <p className="text-sm text-primary-foreground/80">
-              See the current public catalogue status and roadmap for upcoming
-              database-backed mock examinations.
+              Browse published NCET mock examinations and shift-wise practice
+              papers backed by PostgreSQL.
             </p>
           </div>
           <Button

@@ -38,7 +38,7 @@ export const examTracks: ExamTrackOverview[] = [
       "Question navigation palette with Mark for Review and Save & Next",
       "Post-submission score breakdown with detailed answer explanations",
     ],
-    availabilityNote: "Test catalogue connects in Stage 2/3",
+    availabilityNote: "Available in mock test catalogue",
   },
   {
     id: "subject-wise",
@@ -51,7 +51,7 @@ export const examTracks: ExamTrackOverview[] = [
       "Server-side evaluation with positive and negative marking support",
       "Topic tagging to track accuracy across individual syllabus areas",
     ],
-    availabilityNote: "Test catalogue connects in Stage 2/3",
+    availabilityNote: "Available in mock test catalogue",
   },
   {
     id: "chapter-wise",
@@ -64,7 +64,7 @@ export const examTracks: ExamTrackOverview[] = [
       "Draft, verification, and approval workflow before question publication",
       "Extensible exam-engine design independent of NCET-only rules",
     ],
-    availabilityNote: "Schema ready · Content added in later stages",
+    availabilityNote: "Topic-level taxonomy enabled",
   },
 ];
 
@@ -126,19 +126,19 @@ export const platformFaqs: FaqItem[] = [
     id: "what-is-ncet",
     question: "Who is this platform built for?",
     answer:
-      "This platform is being built specifically for students preparing for the National Common Entrance Test (NCET) for admission to the 4-Year Integrated Teacher Education Programme (ITEP). The underlying exam engine is also designed to support CUET, JEE, and NEET in future releases.",
+      "This platform is built specifically for students preparing for the National Common Entrance Test (NCET) for admission to the 4-Year Integrated Teacher Education Programme (ITEP). The underlying exam engine is also designed to support CUET, JEE, and NEET.",
   },
   {
     id: "is-it-free",
     question: "Will the mock tests be free to access?",
     answer:
-      "Yes. At launch, the NCET mock examination platform will be free for students. Structured paid test series may be introduced in a future version after the core platform is stable.",
+      "Yes. The NCET mock examination platform is currently free for students. Optional structured paid test series may be introduced in a future version.",
   },
   {
     id: "how-timer-works",
     question: "How does the examination timer and auto-save work?",
     answer:
-      "Exam sessions will run against a server-generated deadline rather than relying solely on a browser timer. Student responses are persisted as you progress, so refreshing the page does not erase saved answers, and expired attempts are submitted automatically and evaluated on the server.",
+      "Exam sessions run against a server-generated deadline rather than relying solely on a browser timer. Student responses are persisted as you progress, so refreshing the page does not erase saved answers, and expired attempts are submitted automatically and evaluated on the server.",
   },
   {
     id: "question-quality",

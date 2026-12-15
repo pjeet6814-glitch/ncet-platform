@@ -9,7 +9,7 @@ export interface NavItem {
 export const siteConfig = {
   brandName: "NCET Exam Portal",
   brandTagline: "Computer-Based Mock Testing Platform",
-  brandStatusNote: "Early Build · NCET CBT Preparation",
+  brandStatusNote: "NCET (4-Year ITEP) · CBT Preparation",
   description:
     "Focused online computer-based mock examination platform for NCET (National Common Entrance Test) aspirants in India, built with timed CBT simulation, server-verified evaluation, and detailed explanations.",
   supportEmail: "support@ncet-portal.example",

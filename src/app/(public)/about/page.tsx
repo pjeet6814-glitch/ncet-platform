@@ -4,7 +4,6 @@ import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/layout/container";
-import { StatusNotice } from "@/components/ui/status-notice";
 
 export const metadata: Metadata = {
   title: "About",
@@ -47,17 +46,11 @@ export default function AboutPage() {
             A dedicated computer-based mock testing platform for NCET aspirants.
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
-            {siteConfig.brandName} is being developed to give Indian students
-            preparing for the National Common Entrance Test (NCET) a reliable,
-            mobile-accessible computer-based test experience with clear post-exam
-            explanations.
+            {siteConfig.brandName} gives Indian students preparing for the
+            National Common Entrance Test (NCET) a reliable, mobile-accessible
+            computer-based test experience with clear post-exam explanations.
           </p>
         </div>
-
-        <StatusNotice
-          title="Stage 1 Public Foundation"
-          description="This application is currently in Stage 1 (public architecture, visual system, and shared layout). Database integration, student authentication, and live mock test delivery are scheduled for Stages 2 and 3."
-        />
 
         <div className="grid gap-6 md:grid-cols-2">
           {principles.map((item) => (

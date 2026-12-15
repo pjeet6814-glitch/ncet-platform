@@ -76,7 +76,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-subtle-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>{siteConfig.brandName} · Stage 1 Public Foundation</p>
+          <p>{siteConfig.brandName} · {siteConfig.brandTagline}</p>
           <p>
             Not affiliated with NTA or NCTE. Mock test structures remain editable
             against official NCET notifications.

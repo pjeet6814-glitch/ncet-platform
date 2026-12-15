@@ -53,7 +53,7 @@ export function HeroSection() {
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
               Practice in a timed computer-based test environment with reliable
               answer persistence, server-verified grading, and step-by-step
-              explanations—free for initial launch.
+              explanations—free for NCET aspirants.
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -135,7 +135,7 @@ export function HeroSection() {
               </div>
 
               <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-subtle-foreground">
-                <span>Architecture: Stage 1 Foundation</span>
+                <span>Server-Verified CBT Engine</span>
                 <Link
                   href="/about"
                   className="font-semibold text-primary hover:underline"

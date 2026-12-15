@@ -22,7 +22,7 @@ export default function ContactPage() {
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground">
             Reach out for platform questions, syllabus feedback, or question-bank
-            corrections once public tests are live.
+            corrections across our published mock tests.
           </p>
         </div>
 
@@ -52,8 +52,8 @@ export default function ContactPage() {
               In-App Support Form
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              Direct ticket submission from the website will be enabled once
-              backend API validation and database storage are connected.
+              Support requests are currently handled via email; write to the
+              support address alongside for account, exam, or question feedback.
             </p>
           </div>
         </div>
