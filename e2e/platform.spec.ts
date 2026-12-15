@@ -120,6 +120,9 @@ test.describe("Authorization and API security boundaries", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
 
+    await page.goto("/practice");
+    await expect(page).toHaveURL(/\/login\?next=%2Fpractice/);
+
     await page.goto("/admin");
     await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
   });
@@ -160,6 +163,14 @@ test.describe("Authorization and API security boundaries", () => {
       { data: { reason: "manual" } }
     );
     expect(unauthSubmit.status()).toBe(401);
+
+    const unauthPracticeCheck = await request.post("/api/practice/check", {
+      data: {
+        questionId: "11111111-1111-4111-8111-111111111111",
+        mode: "reveal",
+      },
+    });
+    expect(unauthPracticeCheck.status()).toBe(401);
   });
 });
 

@@ -78,6 +78,12 @@ async function DashboardContent() {
               </Link>
             </Button>
           ) : null}
+          <Button variant="outline" asChild>
+            <Link href="/practice">
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              Practice by Topic
+            </Link>
+          </Button>
           <Button variant="primary" asChild>
             <Link href="/mock-tests">
               Browse Mock Tests

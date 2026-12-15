@@ -1,4 +1,10 @@
-const PROTECTED_PREFIXES = ["/dashboard", "/exam", "/results", "/admin"];
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/practice",
+  "/exam",
+  "/results",
+  "/admin",
+];
 const ADMIN_PREFIXES = ["/admin"];
 
 export function isProtectedRoutePath(pathname: string): boolean {

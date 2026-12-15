@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FolderOpen } from "lucide-react";
+import { ArrowRight, FolderOpen } from "lucide-react";
 import { getPublishedExams } from "@/lib/exams/catalogue";
 import { MockTestsCatalogueClient } from "@/components/mock-tests/mock-tests-catalogue-client";
 import { Button } from "@/components/ui/button";
@@ -107,17 +107,25 @@ export default function MockTestsPage({
   return (
     <section className="py-12 sm:py-16">
       <Container className="space-y-8">
-        <div className="max-w-2xl space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent">
-            Examination Catalogue
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            NCET Mock Examinations
-          </h1>
-          <p className="text-base leading-relaxed text-muted-foreground">
-            Browse published full-length mock tests, subject-wise drills, and
-            chapter-wise practice examinations loaded directly from PostgreSQL.
-          </p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="max-w-2xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+              Examination Catalogue
+            </p>
+            <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              NCET Mock Examinations
+            </h1>
+            <p className="text-base leading-relaxed text-muted-foreground">
+              Browse published full-length mock tests, subject-wise drills, and
+              chapter-wise practice examinations loaded directly from PostgreSQL.
+            </p>
+          </div>
+          <Button variant="outline" asChild className="self-start sm:self-auto">
+            <Link href="/practice">
+              Practice by Topic
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </Button>
         </div>
 
         <Suspense

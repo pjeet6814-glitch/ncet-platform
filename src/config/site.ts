@@ -15,6 +15,7 @@ export const siteConfig = {
   supportEmail: "support@ncet-portal.example",
   primaryNav: [
     { label: "Mock Tests", href: "/mock-tests" },
+    { label: "Practice", href: "/practice" },
     { label: "About", href: "/about" },
     { label: "Contact", href: "/contact" },
   ] satisfies NavItem[],
@@ -22,6 +23,7 @@ export const siteConfig = {
     platform: [
       { label: "Home", href: "/" },
       { label: "Explore Mock Tests", href: "/mock-tests" },
+      { label: "Topic Practice", href: "/practice" },
       { label: "About the Platform", href: "/about" },
       { label: "Contact & Support", href: "/contact" },
     ] satisfies NavItem[],
