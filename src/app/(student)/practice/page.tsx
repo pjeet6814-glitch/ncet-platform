@@ -12,7 +12,7 @@ import { StatusNotice } from "@/components/ui/status-notice";
 export const metadata: Metadata = {
   title: "Topic & Subject Practice",
   description:
-    "Practice and review individual NCET questions filtered by subject category, subject, topic, difficulty, or keyword.",
+    "Select an NCET subject, pick a topic or chapter, and practice or review questions one by one.",
 };
 
 async function PracticeContent({
@@ -23,8 +23,6 @@ async function PracticeContent({
     subjectId?: string;
     topicId?: string;
     difficulty?: string;
-    q?: string;
-    page?: string;
   }>;
 }) {
   const [session, resolved] = await Promise.all([
@@ -41,20 +39,14 @@ async function PracticeContent({
     );
   }
 
-  const parsedPage = Number.parseInt(resolved.page ?? "1", 10);
-  const activeFilters = {
+  const activeSelection = {
     category: resolved.category ?? "",
     subjectId: resolved.subjectId ?? "",
     topicId: resolved.topicId ?? "",
     difficulty: resolved.difficulty ?? "",
-    query: resolved.q ?? "",
   };
 
-  const data = await loadPracticeBankData({
-    ...activeFilters,
-    page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
-    pageSize: 20,
-  });
+  const data = await loadPracticeBankData(activeSelection);
 
   if (!data.configured) {
     return (
@@ -70,21 +62,21 @@ async function PracticeContent({
       <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
         <div className="max-w-2xl space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-accent">
-            Question Bank Practice &amp; Review
+            Guided Topic &amp; Chapter Practice
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Practice by Topic &amp; Subject Category
+            Practice &amp; Review by Subject and Topic
           </h1>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Filter published NCET questions by section category, subject, topic,
-            or difficulty. Check answers individually or reveal detailed
-            explanations while reviewing.
+            Select a subject, choose a topic or chapter, and work through
+            questions one at a time with instant answer checking and
+            explanations.
           </p>
         </div>
 
         <Button variant="outline" asChild className="self-start sm:self-auto">
           <Link href="/mock-tests">
-            Full Timed Mock Tests
+            Timed Mock Tests
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </Button>
@@ -94,13 +86,13 @@ async function PracticeContent({
         <StatusNotice title="Unable to Load Questions" description={data.error} />
       ) : (
         <PracticeWorkspaceClient
+          key={`${activeSelection.subjectId}:${activeSelection.topicId}:${activeSelection.difficulty}`}
           totalPublishedCount={data.totalPublishedCount}
           categories={data.categories}
           subjects={data.subjects}
           topics={data.topics}
           questions={data.questions}
-          pagination={data.pagination}
-          activeFilters={activeFilters}
+          activeSelection={activeSelection}
         />
       )}
     </div>
@@ -116,7 +108,7 @@ export default function PracticePage({
         <Suspense
           fallback={
             <p className="text-sm text-muted-foreground">
-              Loading practice questions...
+              Loading practice subjects...
             </p>
           }
         >
@@ -126,4 +118,3 @@ export default function PracticePage({
     </section>
   );
 }
-

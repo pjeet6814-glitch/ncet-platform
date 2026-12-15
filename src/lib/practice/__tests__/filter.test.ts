@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   filterPracticeQuestions,
   formatCategoryLabel,
-  paginatePracticeItems,
   type PracticeQuestionItem,
 } from "../filter";
 
@@ -25,6 +24,22 @@ const sampleQuestions: PracticeQuestionItem[] = [
   },
   {
     id: "q2",
+    subjectId: "s-chem",
+    subjectName: "Chemistry",
+    sectionCategory: "domain",
+    topicId: "t-kinetics",
+    topicName: "Chemical Kinetics",
+    questionText: "The unit of rate constant for a first-order reaction is:",
+    questionImageUrl: null,
+    optionA: "s⁻¹",
+    optionB: "mol L⁻¹ s⁻¹",
+    optionC: "L mol⁻¹ s⁻¹",
+    optionD: "mol⁻¹ L s⁻¹",
+    difficulty: "easy",
+    sourceReference: "NTA NCET 2026 | Chemistry | Code 306 | QID 12316",
+  },
+  {
+    id: "q3",
     subjectId: "s-eng",
     subjectName: "English Language and Literature",
     sectionCategory: "language",
@@ -39,22 +54,6 @@ const sampleQuestions: PracticeQuestionItem[] = [
     difficulty: "easy",
     sourceReference: "NTA NCET 2026 | English | Code 101 | QID 12699",
   },
-  {
-    id: "q3",
-    subjectId: "s-gt",
-    subjectName: "General Test",
-    sectionCategory: "general_test",
-    topicId: "t-quant",
-    topicName: "Quantitative Aptitude",
-    questionText: "Find the compound interest on Rs. 10,000 at 10% for 2 years.",
-    questionImageUrl: null,
-    optionA: "2100",
-    optionB: "2000",
-    optionC: "2200",
-    optionD: "1900",
-    difficulty: "hard",
-    sourceReference: "NTA NCET 2026 | General Test | Code 501 | QID 50001",
-  },
 ];
 
 describe("practice filter helpers", () => {
@@ -65,26 +64,28 @@ describe("practice filter helpers", () => {
     expect(formatCategoryLabel("general_test")).toBe("General Test");
   });
 
-  it("filters by category, subject, topic, difficulty, and search query", () => {
-    expect(filterPracticeQuestions(sampleQuestions, { category: "domain" })).toHaveLength(1);
-    expect(filterPracticeQuestions(sampleQuestions, { topicId: "t-rc" })).toHaveLength(1);
-    expect(filterPracticeQuestions(sampleQuestions, { difficulty: "hard" })).toHaveLength(1);
+  it("filters by subject and treats topicId='all' as all topics in that subject", () => {
     expect(
-      filterPracticeQuestions(sampleQuestions, { query: "molar conductivity 12313" })
+      filterPracticeQuestions(sampleQuestions, {
+        subjectId: "s-chem",
+        topicId: "all",
+      })
+    ).toHaveLength(2);
+
+    expect(
+      filterPracticeQuestions(sampleQuestions, {
+        subjectId: "s-chem",
+        topicId: "t-kinetics",
+      }).map((q) => q.id)
+    ).toEqual(["q2"]);
+  });
+
+  it("filters by difficulty and keyword query", () => {
+    expect(
+      filterPracticeQuestions(sampleQuestions, { difficulty: "medium" })
     ).toHaveLength(1);
     expect(
-      filterPracticeQuestions(sampleQuestions, { category: "language", difficulty: "hard" })
-    ).toHaveLength(0);
-  });
-
-  it("paginates items safely and clamps out-of-range page numbers", () => {
-    const page1 = paginatePracticeItems(sampleQuestions, 1, 2);
-    expect(page1.items.map((q) => q.id)).toEqual(["q1", "q2"]);
-    expect(page1.totalPages).toBe(2);
-
-    const clamped = paginatePracticeItems(sampleQuestions, 99, 2);
-    expect(clamped.page).toBe(2);
-    expect(clamped.items.map((q) => q.id)).toEqual(["q3"]);
+      filterPracticeQuestions(sampleQuestions, { query: "first-order 12316" })
+    ).toHaveLength(1);
   });
 });
-

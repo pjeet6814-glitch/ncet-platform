@@ -1,13 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
+  Layers,
   RotateCcw,
   Search,
   X,
@@ -27,10 +30,12 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
+  CardDescription,
+  CardFooter,
   CardHeader,
+  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 
 type OptionKey = "A" | "B" | "C" | "D";
@@ -54,18 +59,11 @@ interface PracticeWorkspaceClientProps {
   subjects: PracticeSubjectStat[];
   topics: PracticeTopicStat[];
   questions: PracticeQuestionItem[];
-  pagination: {
-    page: number;
-    totalPages: number;
-    totalItems: number;
-    pageSize: number;
-  };
-  activeFilters: {
+  activeSelection: {
     category: string;
     subjectId: string;
     topicId: string;
     difficulty: string;
-    query: string;
   };
 }
 
@@ -77,54 +75,64 @@ export function PracticeWorkspaceClient({
   subjects,
   topics,
   questions,
-  pagination,
-  activeFilters,
+  activeSelection,
 }: PracticeWorkspaceClientProps) {
   const router = useRouter();
-  const [searchInput, setSearchInput] = useState(activeFilters.query);
+  const [subjectSearch, setSubjectSearch] = useState("");
+  const [selectedCategoryTab, setSelectedCategoryTab] = useState(
+    activeSelection.category
+  );
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [attemptState, setAttemptState] = useState<
     Record<string, QuestionAttemptState>
   >({});
 
-  const visibleSubjects = activeFilters.category
-    ? subjects.filter((s) => s.sectionCategory === activeFilters.category)
-    : subjects;
+  const selectedSubject = useMemo(
+    () => subjects.find((s) => s.id === activeSelection.subjectId) ?? null,
+    [subjects, activeSelection.subjectId]
+  );
 
-  const visibleTopics = activeFilters.subjectId
-    ? topics.filter((t) => t.subjectId === activeFilters.subjectId)
-    : activeFilters.category
-      ? topics.filter((t) =>
-          visibleSubjects.some((s) => s.id === t.subjectId)
-        )
-      : [];
+  const subjectTopics = useMemo(
+    () =>
+      selectedSubject
+        ? topics.filter((t) => t.subjectId === selectedSubject.id)
+        : [],
+    [topics, selectedSubject]
+  );
 
-  function navigateWithFilters(
-    updates: Partial<{
-      category: string;
-      subjectId: string;
-      topicId: string;
-      difficulty: string;
-      query: string;
-      page: number;
-    }>
-  ) {
-    const next = {
-      category: updates.category ?? activeFilters.category,
-      subjectId: updates.subjectId ?? activeFilters.subjectId,
-      topicId: updates.topicId ?? activeFilters.topicId,
-      difficulty: updates.difficulty ?? activeFilters.difficulty,
-      query: updates.query ?? activeFilters.query,
-      page: updates.page ?? 1,
-    };
+  const selectedTopic = useMemo(() => {
+    if (!activeSelection.topicId || activeSelection.topicId === "all") {
+      return null;
+    }
+    return subjectTopics.find((t) => t.id === activeSelection.topicId) ?? null;
+  }, [subjectTopics, activeSelection.topicId]);
 
+  const isStep3 = Boolean(selectedSubject && activeSelection.topicId);
+  const isStep2 = Boolean(selectedSubject && !activeSelection.topicId);
+
+  const filteredSubjects = useMemo(() => {
+    const tokens = subjectSearch
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    return subjects.filter((s) => {
+      if (selectedCategoryTab && s.sectionCategory !== selectedCategoryTab) {
+        return false;
+      }
+      if (tokens.length > 0) {
+        const hay = `${s.name} ${formatCategoryLabel(s.sectionCategory)}`.toLowerCase();
+        if (!tokens.every((t) => hay.includes(t))) return false;
+      }
+      return true;
+    });
+  }, [subjects, selectedCategoryTab, subjectSearch]);
+
+  function pushParams(paramsObj: Record<string, string>) {
     const params = new URLSearchParams();
-    if (next.category) params.set("category", next.category);
-    if (next.subjectId) params.set("subjectId", next.subjectId);
-    if (next.topicId) params.set("topicId", next.topicId);
-    if (next.difficulty) params.set("difficulty", next.difficulty);
-    if (next.query.trim()) params.set("q", next.query.trim());
-    if (next.page > 1) params.set("page", String(next.page));
-
+    for (const [k, v] of Object.entries(paramsObj)) {
+      if (v) params.set(k, v);
+    }
     const qs = params.toString();
     router.push(qs ? `/practice?${qs}` : "/practice");
   }
@@ -233,509 +241,791 @@ export function PracticeWorkspaceClient({
     });
   }
 
-  // Session progress across checked questions in current browser session
-  const checkedEntries = Object.values(attemptState).filter(
-    (s) => s.result?.mode === "check" && s.result.isCorrect !== null
-  );
-  const sessionCheckedCount = checkedEntries.length;
-  const sessionCorrectCount = checkedEntries.filter(
-    (s) => s.result?.isCorrect === true
+  // Session progress across the currently loaded question list
+  const checkedInSet = questions.filter((q) => {
+    const s = attemptState[q.id];
+    return s?.result?.mode === "check" && s.result.isCorrect !== null;
+  });
+  const sessionCheckedCount = checkedInSet.length;
+  const sessionCorrectCount = checkedInSet.filter(
+    (q) => attemptState[q.id]?.result?.isCorrect === true
   ).length;
   const sessionAccuracy =
     sessionCheckedCount > 0
       ? Math.round((sessionCorrectCount / sessionCheckedCount) * 100)
       : null;
 
-  const hasActiveFilter = Boolean(
-    activeFilters.category ||
-      activeFilters.subjectId ||
-      activeFilters.topicId ||
-      activeFilters.difficulty ||
-      activeFilters.query
-  );
-
-  const startNum =
-    pagination.totalItems === 0
-      ? 0
-      : (pagination.page - 1) * pagination.pageSize + 1;
-  const endNum = Math.min(
-    pagination.page * pagination.pageSize,
-    pagination.totalItems
-  );
+  const safeIndex = Math.min(currentIndex, Math.max(0, questions.length - 1));
+  const currentQuestion = questions[safeIndex] ?? null;
 
   return (
     <div className="space-y-6">
-      {/* Subject Category Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* 3-Step Breadcrumb Strip */}
+      <nav
+        aria-label="Practice workflow steps"
+        className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-xs sm:text-sm"
+      >
         <button
           type="button"
-          onClick={() =>
-            navigateWithFilters({
-              category: "",
-              subjectId: "",
-              topicId: "",
-              page: 1,
-            })
-          }
-          className={`rounded-md border px-3.5 py-2 text-sm font-medium transition-colors ${
-            !activeFilters.category
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-muted-foreground hover:bg-surface hover:text-foreground"
+          onClick={() => pushParams({})}
+          className={`inline-flex items-center gap-1.5 font-medium ${
+            !selectedSubject
+              ? "text-primary font-semibold"
+              : "text-muted-foreground hover:text-primary hover:underline"
           }`}
         >
-          All Categories ({totalPublishedCount})
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-current font-mono text-[11px]">
+            1
+          </span>
+          Select Subject
         </button>
 
-        {categories.map((cat) => {
-          const isSelected = activeFilters.category === cat.value;
-          return (
-            <button
-              key={cat.value}
-              type="button"
-              onClick={() =>
-                navigateWithFilters({
-                  category: cat.value,
-                  subjectId: "",
-                  topicId: "",
-                  page: 1,
-                })
-              }
-              className={`rounded-md border px-3.5 py-2 text-sm font-medium transition-colors ${
-                isSelected
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background text-muted-foreground hover:bg-surface hover:text-foreground"
-              }`}
-            >
-              {cat.label} ({cat.questionCount})
-            </button>
-          );
-        })}
-      </div>
+        <ChevronRight className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
 
-      {/* Detailed Subject / Topic / Difficulty / Keyword Filter Bar */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          navigateWithFilters({ query: searchInput, page: 1 });
-        }}
-        className="grid gap-4 rounded-lg border border-border bg-surface p-4 md:grid-cols-12"
-      >
-        <div className="space-y-1.5 md:col-span-3">
-          <Label htmlFor="practice-subject">Subject</Label>
-          <Select
-            id="practice-subject"
-            value={activeFilters.subjectId}
-            onChange={(e) =>
-              navigateWithFilters({
-                subjectId: e.target.value,
-                topicId: "",
-                page: 1,
-              })
-            }
-          >
-            <option value="">
-              All Subjects ({visibleSubjects.length})
-            </option>
-            {visibleSubjects.map((subject) => (
-              <option key={subject.id} value={subject.id}>
-                {subject.name} ({subject.questionCount})
-              </option>
-            ))}
-          </Select>
-        </div>
+        <button
+          type="button"
+          disabled={!selectedSubject}
+          onClick={() => {
+            if (selectedSubject) pushParams({ subjectId: selectedSubject.id });
+          }}
+          className={`inline-flex items-center gap-1.5 font-medium ${
+            isStep2
+              ? "text-primary font-semibold"
+              : selectedSubject
+                ? "text-muted-foreground hover:text-primary hover:underline"
+                : "cursor-not-allowed text-subtle-foreground"
+          }`}
+        >
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-current font-mono text-[11px]">
+            2
+          </span>
+          {selectedSubject ? selectedSubject.name : "Select Topic / Chapter"}
+        </button>
 
-        <div className="space-y-1.5 md:col-span-3">
-          <Label htmlFor="practice-topic">Topic</Label>
-          <Select
-            id="practice-topic"
-            value={activeFilters.topicId}
-            disabled={!activeFilters.subjectId && visibleTopics.length === 0}
-            onChange={(e) =>
-              navigateWithFilters({
-                topicId: e.target.value,
-                page: 1,
-              })
-            }
-          >
-            <option value="">
-              {activeFilters.subjectId
-                ? `All Topics (${visibleTopics.length})`
-                : "Select a subject for topics"}
-            </option>
-            {visibleTopics.map((topic) => (
-              <option key={topic.id} value={topic.id}>
-                {topic.name} ({topic.questionCount})
-              </option>
-            ))}
-          </Select>
-        </div>
+        <ChevronRight className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
 
-        <div className="space-y-1.5 md:col-span-2">
-          <Label htmlFor="practice-difficulty">Difficulty</Label>
-          <Select
-            id="practice-difficulty"
-            value={activeFilters.difficulty}
-            onChange={(e) =>
-              navigateWithFilters({
-                difficulty: e.target.value,
-                page: 1,
-              })
-            }
-          >
-            <option value="">All Levels</option>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-          </Select>
-        </div>
+        <span
+          className={`inline-flex items-center gap-1.5 font-medium ${
+            isStep3 ? "text-primary font-semibold" : "text-subtle-foreground"
+          }`}
+        >
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-current font-mono text-[11px]">
+            3
+          </span>
+          {isStep3
+            ? selectedTopic?.name ?? "All Topics (One by One)"
+            : "Practice Questions"}
+        </span>
+      </nav>
 
-        <div className="space-y-1.5 md:col-span-4">
-          <Label htmlFor="practice-search">Search Questions</Label>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
+      {/* =================================================================== */}
+      {/* STEP 1: SUBJECT SELECTION                                           */}
+      {/* =================================================================== */}
+      {!selectedSubject ? (
+        <div className="space-y-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryTab("")}
+                className={`rounded-md border px-3.5 py-2 text-sm font-medium transition-colors ${
+                  !selectedCategoryTab
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-muted-foreground hover:bg-surface hover:text-foreground"
+                }`}
+              >
+                All Subjects ({totalPublishedCount})
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.value}
+                  type="button"
+                  onClick={() => setSelectedCategoryTab(cat.value)}
+                  className={`rounded-md border px-3.5 py-2 text-sm font-medium transition-colors ${
+                    selectedCategoryTab === cat.value
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-surface hover:text-foreground"
+                  }`}
+                >
+                  {cat.label} ({cat.questionCount})
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-72">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground"
                 aria-hidden="true"
               />
               <Input
-                id="practice-search"
                 type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Keyword, option, or QID..."
+                value={subjectSearch}
+                onChange={(e) => setSubjectSearch(e.target.value)}
+                placeholder="Find a subject..."
+                aria-label="Search subjects"
                 className="pl-9 pr-8"
               />
-              {searchInput ? (
+              {subjectSearch ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchInput("");
-                    if (activeFilters.query) {
-                      navigateWithFilters({ query: "", page: 1 });
-                    }
-                  }}
-                  aria-label="Clear question search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
+                  onClick={() => setSubjectSearch("")}
+                  aria-label="Clear subject search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : null}
             </div>
-            <Button type="submit" variant="primary" size="md">
-              Search
-            </Button>
           </div>
-        </div>
-      </form>
 
-      {/* Session Tracker + Count Bar */}
-      <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3 text-xs sm:flex-row sm:items-center">
-        <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
-          <span>
-            Showing{" "}
-            <strong className="font-semibold text-foreground">
-              {startNum}–{endNum}
-            </strong>{" "}
-            of{" "}
-            <strong className="font-semibold text-foreground">
-              {pagination.totalItems}
-            </strong>{" "}
-            matching questions
-          </span>
-          {hasActiveFilter ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchInput("");
-                router.push("/practice");
-              }}
-              className="font-semibold text-primary hover:underline"
-            >
-              Reset all filters
-            </button>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-muted-foreground">
-          <span>
-            Current Session:{" "}
-            <strong className="text-foreground">{sessionCheckedCount}</strong>{" "}
-            checked
-          </span>
-          <span>
-            Correct:{" "}
-            <strong className="text-emerald-600 dark:text-emerald-400">
-              {sessionCorrectCount}
-            </strong>
-          </span>
-          <span>
-            Accuracy:{" "}
-            <strong className="text-foreground">
-              {sessionAccuracy !== null ? `${sessionAccuracy}%` : "N/A"}
-            </strong>
-          </span>
-        </div>
-      </div>
-
-      {/* Questions Feed or Empty State */}
-      {questions.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border-strong bg-surface p-8 text-center sm:p-12">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-primary">
-            <BookOpen className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <h2 className="mt-4 text-lg font-semibold text-foreground">
-            No published questions match these filters
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Try switching to another topic, clearing your search keyword, or
-            selecting All Categories to browse all {totalPublishedCount} published
-            NCET questions.
-          </p>
-          {hasActiveFilter ? (
-            <div className="mt-5">
+          {filteredSubjects.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border-strong bg-surface p-8 text-center">
+              <p className="text-sm font-medium text-foreground">
+                No matching subjects found.
+              </p>
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
+                className="mt-4"
                 onClick={() => {
-                  setSearchInput("");
-                  router.push("/practice");
+                  setSubjectSearch("");
+                  setSelectedCategoryTab("");
                 }}
               >
-                Show All Published Questions
+                Show All Subjects
               </Button>
             </div>
-          ) : null}
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {questions.map((question, idx) => {
-            const qNum = startNum + idx;
-            const state = attemptState[question.id];
-            const result = state?.result;
-            const optionValues: Record<OptionKey, string> = {
-              A: question.optionA,
-              B: question.optionB,
-              C: question.optionC,
-              D: question.optionD,
-            };
-
-            return (
-              <Card key={question.id}>
-                <CardHeader className="border-b border-border pb-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-foreground">
-                        Q. {qNum}
-                      </span>
-                      <Badge variant="primary">{question.subjectName}</Badge>
-                      {question.topicName ? (
-                        <Badge variant="outline">{question.topicName}</Badge>
-                      ) : null}
-                      <Badge variant="neutral">
-                        {formatCategoryLabel(question.sectionCategory)}
-                      </Badge>
-                      <Badge variant="neutral">{question.difficulty}</Badge>
-                    </div>
-
-                    {result ? (
-                      result.mode === "reveal" ? (
-                        <Badge variant="primary">
-                          Key: {result.correctOption}
-                        </Badge>
-                      ) : result.isCorrect ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Correct
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          Incorrect (Key: {result.correctOption})
-                        </span>
-                      )
-                    ) : null}
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4 pt-4">
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-foreground sm:text-base">
-                    {question.questionText}
-                  </p>
-
-                  {question.questionImageUrl ? (
-                    <div className="overflow-hidden rounded-md border border-border bg-surface p-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={question.questionImageUrl}
-                        alt={`Figure for question ${qNum}`}
-                        className="max-h-80 w-auto object-contain"
-                      />
-                    </div>
-                  ) : null}
-
-                  <fieldset
-                    disabled={Boolean(result) || Boolean(state?.loading)}
-                    className="grid gap-2.5 sm:grid-cols-2"
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredSubjects.map((subject) => {
+                const hasQuestions = subject.questionCount > 0;
+                return (
+                  <Card
+                    key={subject.id}
+                    className={`flex flex-col justify-between transition-colors ${
+                      hasQuestions
+                        ? "hover:border-primary/50"
+                        : "opacity-75"
+                    }`}
                   >
-                    <legend className="sr-only">
-                      Options for question {qNum}
-                    </legend>
-                    {OPTION_KEYS.map((key) => {
-                      const isSelected = state?.selectedOption === key;
-                      const isCorrectKey = result?.correctOption === key;
-                      const isWrongSelected =
-                        result && isSelected && !isCorrectKey;
+                    <CardHeader className="pb-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="neutral">
+                          {formatCategoryLabel(subject.sectionCategory)}
+                        </Badge>
+                        <span className="font-mono text-xs text-subtle-foreground">
+                          {subject.topicCount} topics
+                        </span>
+                      </div>
+                      <CardTitle className="mt-2 text-base">
+                        {subject.name}
+                      </CardTitle>
+                      <CardDescription>
+                        {hasQuestions
+                          ? `${subject.questionCount} published practice questions`
+                          : "No published questions yet"}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardFooter className="bg-surface/60">
+                      <Button
+                        type="button"
+                        variant={hasQuestions ? "primary" : "outline"}
+                        size="sm"
+                        className="w-full justify-between"
+                        disabled={!hasQuestions}
+                        onClick={() => pushParams({ subjectId: subject.id })}
+                      >
+                        <span>
+                          {hasQuestions ? "Select Topics" : "Coming Soon"}
+                        </span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </CardFooter>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
 
-                      let rowStyle =
-                        "border-border bg-background text-foreground hover:bg-surface";
-                      if (result) {
-                        if (isCorrectKey) {
-                          rowStyle =
-                            "border-emerald-400 bg-emerald-50/70 text-foreground dark:border-emerald-700 dark:bg-emerald-950/40";
-                        } else if (isWrongSelected) {
-                          rowStyle =
-                            "border-red-400 bg-red-50/70 text-foreground dark:border-red-700 dark:bg-red-950/40";
-                        } else {
-                          rowStyle = "border-border bg-surface/40 text-muted-foreground";
-                        }
-                      } else if (isSelected) {
-                        rowStyle =
-                          "border-primary bg-accent-soft/70 text-foreground";
+      {/* =================================================================== */}
+      {/* STEP 2: TOPIC / CHAPTER SELECTION FOR CHOSEN SUBJECT                */}
+      {/* =================================================================== */}
+      {isStep2 && selectedSubject ? (
+        <div className="space-y-6">
+          <div className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-surface p-5 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="primary">
+                  {formatCategoryLabel(selectedSubject.sectionCategory)}
+                </Badge>
+                <Badge variant="neutral">
+                  {selectedSubject.questionCount} Questions
+                </Badge>
+              </div>
+              <h2 className="text-xl font-bold text-foreground">
+                {selectedSubject.name}: Choose a Topic or Chapter
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Select a specific topic to practice targeted questions, or start
+                with all topics in {selectedSubject.name}.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => pushParams({})}
+              className="self-start sm:self-auto"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Change Subject
+            </Button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Featured card: Practice All Topics in Subject */}
+            <Card className="flex flex-col justify-between border-primary/40 bg-surface/40">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant="primary">Complete Subject</Badge>
+                  <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
+                </div>
+                <CardTitle className="mt-2 text-base">
+                  All Topics in {selectedSubject.name}
+                </CardTitle>
+                <CardDescription>
+                  Practice all {selectedSubject.questionCount} published
+                  questions sequentially one by one.
+                </CardDescription>
+              </CardHeader>
+              <CardFooter className="bg-surface/60">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="w-full justify-between"
+                  disabled={selectedSubject.questionCount === 0}
+                  onClick={() =>
+                    pushParams({
+                      subjectId: selectedSubject.id,
+                      topicId: "all",
+                    })
+                  }
+                >
+                  <span>Start Practice</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </CardFooter>
+            </Card>
+
+            {/* Individual Topic / Chapter Cards */}
+            {subjectTopics.map((topic) => {
+              const hasQuestions = topic.questionCount > 0;
+              return (
+                <Card
+                  key={topic.id}
+                  className={`flex flex-col justify-between transition-colors ${
+                    hasQuestions ? "hover:border-primary/50" : "opacity-75"
+                  }`}
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant="outline">Topic / Chapter</Badge>
+                      <span className="font-mono text-xs text-subtle-foreground">
+                        {topic.questionCount} Qs
+                      </span>
+                    </div>
+                    <CardTitle className="mt-2 text-base">
+                      {topic.name}
+                    </CardTitle>
+                    <CardDescription>
+                      {hasQuestions
+                        ? `${topic.questionCount} published ${
+                            topic.questionCount === 1 ? "question" : "questions"
+                          } ready for practice`
+                        : "No published questions in this topic yet"}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className="bg-surface/60">
+                    <Button
+                      type="button"
+                      variant={hasQuestions ? "outline" : "ghost"}
+                      size="sm"
+                      className="w-full justify-between"
+                      disabled={!hasQuestions}
+                      onClick={() =>
+                        pushParams({
+                          subjectId: selectedSubject.id,
+                          topicId: topic.id,
+                        })
                       }
-
-                      return (
-                        <label
-                          key={key}
-                          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 text-sm transition-colors ${rowStyle} ${
-                            result ? "cursor-default" : ""
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name={`practice-${question.id}`}
-                            value={key}
-                            checked={isSelected}
-                            onChange={() => handleSelectOption(question.id, key)}
-                            className="mt-0.5 h-4 w-4 accent-primary"
-                          />
-                          <span className="font-mono text-xs font-bold text-primary">
-                            {key}.
-                          </span>
-                          <span className="flex-1 leading-relaxed">
-                            {optionValues[key]}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </fieldset>
-
-                  {state?.error ? (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-red-600 dark:text-red-400"
                     >
-                      {state.error}
-                    </p>
-                  ) : null}
+                      <span>
+                        {hasQuestions ? "Practice Topic" : "No Questions"}
+                      </span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </CardFooter>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {!result ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          disabled={Boolean(state?.loading)}
-                          onClick={() =>
-                            handleVerifyQuestion(question.id, "check")
-                          }
+      {/* =================================================================== */}
+      {/* STEP 3: ONE-BY-ONE QUESTION PRACTICE & REVIEW PLAYER                */}
+      {/* =================================================================== */}
+      {isStep3 && selectedSubject ? (
+        <div className="space-y-5">
+          {/* Player Header & Controls */}
+          <div className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="primary">{selectedSubject.name}</Badge>
+                <Badge variant="outline">
+                  {selectedTopic?.name ?? "All Topics"}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground sm:text-sm">
+                One-by-one practice mode ·{" "}
+                <strong className="font-semibold text-foreground">
+                  {questions.length}
+                </strong>{" "}
+                {questions.length === 1 ? "question" : "questions"} loaded
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-36">
+                <label htmlFor="step3-difficulty" className="sr-only">
+                  Filter by difficulty
+                </label>
+                <Select
+                  id="step3-difficulty"
+                  value={activeSelection.difficulty}
+                  onChange={(e) =>
+                    pushParams({
+                      subjectId: selectedSubject.id,
+                      topicId: activeSelection.topicId,
+                      difficulty: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">All Levels</option>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </Select>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  pushParams({ subjectId: selectedSubject.id })
+                }
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Topics
+              </Button>
+            </div>
+          </div>
+
+          {!currentQuestion ? (
+            <div className="rounded-lg border border-dashed border-border-strong bg-surface p-8 text-center sm:p-12">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-primary">
+                <BookOpen className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h2 className="mt-4 text-lg font-semibold text-foreground">
+                No questions match this difficulty filter
+              </h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                Switch back to All Levels or choose another topic under{" "}
+                {selectedSubject.name}.
+              </p>
+              <div className="mt-5 flex justify-center gap-2">
+                {activeSelection.difficulty ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      pushParams({
+                        subjectId: selectedSubject.id,
+                        topicId: activeSelection.topicId,
+                      })
+                    }
+                  >
+                    Show All Levels
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    pushParams({ subjectId: selectedSubject.id })
+                  }
+                >
+                  Choose Another Topic
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid items-start gap-6 lg:grid-cols-12">
+              {/* Single Active Question Card */}
+              <div className="lg:col-span-8">
+                {(() => {
+                  const state = attemptState[currentQuestion.id];
+                  const result = state?.result;
+                  const optionValues: Record<OptionKey, string> = {
+                    A: currentQuestion.optionA,
+                    B: currentQuestion.optionB,
+                    C: currentQuestion.optionC,
+                    D: currentQuestion.optionD,
+                  };
+
+                  return (
+                    <Card>
+                      <CardHeader className="border-b border-border pb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-primary">
+                              Question {safeIndex + 1} of {questions.length}
+                            </span>
+                            {currentQuestion.topicName ? (
+                              <Badge variant="outline">
+                                {currentQuestion.topicName}
+                              </Badge>
+                            ) : null}
+                            <Badge variant="neutral">
+                              {currentQuestion.difficulty}
+                            </Badge>
+                          </div>
+
+                          {result ? (
+                            result.mode === "reveal" ? (
+                              <Badge variant="primary">
+                                Answer Key: {result.correctOption}
+                              </Badge>
+                            ) : result.isCorrect ? (
+                              <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                Correct
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
+                                <XCircle
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                Incorrect (Key: {result.correctOption})
+                              </span>
+                            )
+                          ) : null}
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-5 pt-5">
+                        <p className="whitespace-pre-line text-base leading-relaxed text-foreground">
+                          {currentQuestion.questionText}
+                        </p>
+
+                        {currentQuestion.questionImageUrl ? (
+                          <div className="overflow-hidden rounded-md border border-border bg-surface p-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={currentQuestion.questionImageUrl}
+                              alt={`Figure for question ${safeIndex + 1}`}
+                              className="max-h-80 w-auto object-contain"
+                            />
+                          </div>
+                        ) : null}
+
+                        <fieldset
+                          disabled={Boolean(result) || Boolean(state?.loading)}
+                          className="space-y-3"
                         >
-                          {state?.loading ? "Checking..." : "Check Answer"}
-                        </Button>
+                          <legend className="sr-only">
+                            Options for question {safeIndex + 1}
+                          </legend>
+                          {OPTION_KEYS.map((key) => {
+                            const isSelected = state?.selectedOption === key;
+                            const isCorrectKey = result?.correctOption === key;
+                            const isWrongSelected =
+                              result && isSelected && !isCorrectKey;
+
+                            let rowStyle =
+                              "border-border bg-background text-foreground hover:bg-surface";
+                            if (result) {
+                              if (isCorrectKey) {
+                                rowStyle =
+                                  "border-emerald-400 bg-emerald-50/70 text-foreground dark:border-emerald-700 dark:bg-emerald-950/40";
+                              } else if (isWrongSelected) {
+                                rowStyle =
+                                  "border-red-400 bg-red-50/70 text-foreground dark:border-red-700 dark:bg-red-950/40";
+                              } else {
+                                rowStyle =
+                                  "border-border bg-surface/40 text-muted-foreground";
+                              }
+                            } else if (isSelected) {
+                              rowStyle =
+                                "border-primary bg-accent-soft/70 text-foreground";
+                            }
+
+                            return (
+                              <label
+                                key={key}
+                                className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm transition-colors ${rowStyle} ${
+                                  result ? "cursor-default" : ""
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`practice-${currentQuestion.id}`}
+                                  value={key}
+                                  checked={isSelected}
+                                  onChange={() =>
+                                    handleSelectOption(currentQuestion.id, key)
+                                  }
+                                  className="mt-0.5 h-4 w-4 accent-primary"
+                                />
+                                <span className="font-mono text-xs font-bold text-primary">
+                                  {key}.
+                                </span>
+                                <span className="flex-1 leading-relaxed">
+                                  {optionValues[key]}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </fieldset>
+
+                        {state?.error ? (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-red-600 dark:text-red-400"
+                          >
+                            {state.error}
+                          </p>
+                        ) : null}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {!result ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={Boolean(state?.loading)}
+                                onClick={() =>
+                                  handleVerifyQuestion(
+                                    currentQuestion.id,
+                                    "check"
+                                  )
+                                }
+                              >
+                                {state?.loading
+                                  ? "Checking..."
+                                  : "Check Answer"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={Boolean(state?.loading)}
+                                onClick={() =>
+                                  handleVerifyQuestion(
+                                    currentQuestion.id,
+                                    "reveal"
+                                  )
+                                }
+                              >
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                Reveal Answer &amp; Explanation
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                handleResetQuestion(currentQuestion.id)
+                              }
+                            >
+                              <RotateCcw
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              Try Again
+                            </Button>
+                          )}
+                        </div>
+
+                        {result ? (
+                          <div className="space-y-2 rounded-md border border-border bg-surface p-4 text-sm">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+                              Explanation · Correct Option{" "}
+                              {result.correctOption}
+                            </p>
+                            <p className="whitespace-pre-line leading-relaxed text-foreground">
+                              {result.explanation ||
+                                "No detailed explanation recorded for this question."}
+                            </p>
+                            {result.sourceReference ? (
+                              <p className="pt-1 font-mono text-[11px] text-subtle-foreground">
+                                Source: {result.sourceReference}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </CardContent>
+
+                      <CardFooter className="justify-between border-t border-border bg-surface/60">
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={Boolean(state?.loading)}
+                          disabled={safeIndex <= 0}
                           onClick={() =>
-                            handleVerifyQuestion(question.id, "reveal")
+                            setCurrentIndex((i) => Math.max(0, i - 1))
                           }
                         >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          Reveal Answer &amp; Explanation
+                          <ChevronLeft
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          />
+                          Previous
                         </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleResetQuestion(question.id)}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Try Again
-                      </Button>
-                    )}
-                  </div>
 
-                  {result ? (
-                    <div className="space-y-2 rounded-md border border-border bg-surface p-4 text-sm">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-accent">
-                        Explanation · Correct Option {result.correctOption}
+                        <span className="font-mono text-xs text-subtle-foreground">
+                          {safeIndex + 1} / {questions.length}
+                        </span>
+
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={safeIndex >= questions.length - 1}
+                          onClick={() =>
+                            setCurrentIndex((i) =>
+                              Math.min(questions.length - 1, i + 1)
+                            )
+                          }
+                        >
+                          Next Question
+                          <ChevronRight
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </CardFooter>
+                    </Card>
+                  );
+                })()}
+              </div>
+
+              {/* Right Sidebar: Session Summary + Question Number Palette */}
+              <div className="space-y-4 lg:col-span-4">
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm">Current Session</CardTitle>
+                    <CardDescription className="text-xs">
+                      Tracks answers checked in this topic set.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded border border-border bg-surface p-2">
+                      <p className="font-mono text-base font-bold text-foreground">
+                        {sessionCheckedCount}
                       </p>
-                      <p className="whitespace-pre-line leading-relaxed text-foreground">
-                        {result.explanation ||
-                          "No detailed explanation recorded for this question."}
+                      <p className="text-[11px] text-subtle-foreground">
+                        Checked
                       </p>
-                      {result.sourceReference ? (
-                        <p className="pt-1 font-mono text-[11px] text-subtle-foreground">
-                          Source: {result.sourceReference}
-                        </p>
-                      ) : null}
                     </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                    <div className="rounded border border-border bg-surface p-2">
+                      <p className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">
+                        {sessionCorrectCount}
+                      </p>
+                      <p className="text-[11px] text-subtle-foreground">
+                        Correct
+                      </p>
+                    </div>
+                    <div className="rounded border border-border bg-surface p-2">
+                      <p className="font-mono text-base font-bold text-foreground">
+                        {sessionAccuracy !== null
+                          ? `${sessionAccuracy}%`
+                          : "N/A"}
+                      </p>
+                      <p className="text-[11px] text-subtle-foreground">
+                        Accuracy
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
 
-      {/* Pagination Bar */}
-      {pagination.totalPages > 1 ? (
-        <div className="flex items-center justify-between gap-4 border-t border-border pt-6">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pagination.page <= 1}
-            onClick={() =>
-              navigateWithFilters({ page: pagination.page - 1 })
-            }
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Previous
-          </Button>
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm">Question Navigator</CardTitle>
+                    <CardDescription className="text-xs">
+                      Jump directly to any question ({questions.length} total).
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
+                      {questions.map((q, idx) => {
+                        const res = attemptState[q.id]?.result;
+                        const isCurrent = idx === safeIndex;
 
-          <span className="font-mono text-xs text-muted-foreground">
-            Page {pagination.page} of {pagination.totalPages}
-          </span>
+                        let pillClass =
+                          "border-border bg-background text-foreground hover:bg-surface";
+                        if (res) {
+                          if (res.mode === "reveal") {
+                            pillClass =
+                              "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200";
+                          } else if (res.isCorrect) {
+                            pillClass =
+                              "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200";
+                          } else {
+                            pillClass =
+                              "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200";
+                          }
+                        }
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pagination.page >= pagination.totalPages}
-            onClick={() =>
-              navigateWithFilters({ page: pagination.page + 1 })
-            }
-          >
-            Next
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => setCurrentIndex(idx)}
+                            aria-label={`Go to question ${idx + 1}`}
+                            aria-current={isCurrent ? "step" : undefined}
+                            className={`h-9 rounded border font-mono text-xs font-semibold transition-colors ${pillClass} ${
+                              isCurrent
+                                ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
+                                : ""
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
     </div>
   );
 }
-

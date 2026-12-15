@@ -43,8 +43,8 @@ export interface PracticeFilterInput {
 }
 
 /**
- * Filters published practice questions by subject category, subject, topic,
- * difficulty level, and multi-token keyword search.
+ * Filters published practice questions by subject category, subject, topic
+ * (`"all"` includes all topics for the subject), difficulty, and keyword search.
  */
 export function filterPracticeQuestions(
   questions: PracticeQuestionItem[],
@@ -63,7 +63,7 @@ export function filterPracticeQuestions(
   return questions.filter((q) => {
     if (category && q.sectionCategory !== category) return false;
     if (subjectId && q.subjectId !== subjectId) return false;
-    if (topicId && q.topicId !== topicId) return false;
+    if (topicId && topicId !== "all" && q.topicId !== topicId) return false;
     if (difficulty && q.difficulty !== difficulty) return false;
 
     if (tokens.length > 0) {
@@ -88,30 +88,3 @@ export function filterPracticeQuestions(
     return true;
   });
 }
-
-export function paginatePracticeItems<T>(
-  items: T[],
-  requestedPage: number,
-  pageSize = 20
-): {
-  items: T[];
-  page: number;
-  totalPages: number;
-  totalItems: number;
-  pageSize: number;
-} {
-  const safeSize = Math.max(1, Math.floor(pageSize));
-  const totalItems = items.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / safeSize));
-  const page = Math.min(Math.max(1, Math.floor(requestedPage || 1)), totalPages);
-  const start = (page - 1) * safeSize;
-
-  return {
-    items: items.slice(start, start + safeSize),
-    page,
-    totalPages,
-    totalItems,
-    pageSize: safeSize,
-  };
-}
-
